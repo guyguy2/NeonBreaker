@@ -1,0 +1,22 @@
+Neon Breaker is a crisp, fast-paced neon brick breaker built for instant portrait arcade play on Android. Glide your paddle smoothly across an edge-to-edge starfield, launch docked energy balls into glowing 7x5 waves, and chain high-multiplier combos while keeping multi-ball volleys alive.
+
+ARCADE GAMEPLAY
+- Responsive Touch Controls: Drag anywhere across the playfield to steer the paddle smoothly, and launch docked balls on your timing whenever a ball resets onto the paddle.
+- Escalating 7x5 Waves: Clear full neon formations for a 500-point wave bonus as ball speed ramps up and extra armored rows join the grid.
+- Armored 2-HP Bricks: Crack reinforced blocks on the first hit and shatter them on the second, with clear corner rivets, twin durability pips, and zigzag fracture lines.
+- Golden +2 Multi-Ball Bricks: Break chamfered golden bricks marked with flanking ball dots and +2 icons to burst two extra balls into play at once.
+- Combo Multipliers & 3 Lives: Chain consecutive brick hits to climb up to a 6x score multiplier across three lives, with automatic local high score and best combo tracking.
+
+SYNTHWAVE AUDIO & HAPTICS
+- Driving Arcade Audio: Play along to a looping synthwave soundtrack paired with stereo-panned arcade sound effects that rise in pitch as your combo climbs.
+- Light Tactile Feedback: Subtle haptic pulses highlight brick breaks and lost lives, with independent Sound and Haptics toggles in Settings.
+
+ACCESSIBILITY & VISUAL CLARITY
+- Non-Color Markings: Armored and multi-ball bricks are distinguishable by rivets, pips, cracks, chamfered notches, and +2 emblems without relying on color alone.
+- Reduced Motion Support: Respects Android system reduced motion settings or an in-game toggle to disable screen shake, hit flashes, ball trails, and particle bursts.
+- Edge-to-Edge Polish: Full-screen neon starfield with display-cutout safe HUD spacing and quick pause, resume, restart, and high-score reset controls.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, and zero internet permission required. Your high scores, best combos, and settings stay privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/NeonBreaker

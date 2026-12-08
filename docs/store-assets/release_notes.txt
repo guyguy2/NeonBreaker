@@ -1,0 +1,6 @@
+Initial release of Neon Breaker (1.0.0):
+- Responsive drag-to-move paddle and docked ball launch across escalating 7x5 neon brick waves
+- 2-HP armored bricks with rivet and crack markings, golden +2 multi-ball bricks, and up to x6 combo scoring
+- Synthwave soundtrack, stereo-panned arcade SFX, and toggleable haptic feedback
+- Edge-to-edge starfield, Reduced Motion accessibility, and local high score and best combo persistence
+- 100% offline and ad-free with zero internet permission

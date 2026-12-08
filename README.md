@@ -4,6 +4,16 @@
 
 *In development - not yet on Google Play.*
 
+## Screenshots
+
+| Title | Gameplay | Multi-Ball Frenzy |
+|---|---|---|
+| ![Title](screenshots/title.png) | ![Gameplay](screenshots/gameplay.png) | ![Multi-Ball Frenzy](screenshots/multiball.png) |
+
+| Paused | Settings | About |
+|---|---|---|
+| ![Paused](screenshots/paused.png) | ![Settings](screenshots/settings.png) | ![About](screenshots/about.png) |
+
 ## Features
 
 - Drag-to-move paddle with a docked-ball launch.
@@ -14,7 +24,7 @@
 
 ## Privacy
 
-Offline only. No `INTERNET` permission, no ads, no analytics, no accounts.
+Offline only. No `INTERNET` permission, no ads, no analytics, no accounts. See [docs/privacy.html](docs/privacy.html) (GitHub Pages: `https://guyguy2.github.io/NeonBreaker/privacy.html`).
 
 ## Requirements
 
