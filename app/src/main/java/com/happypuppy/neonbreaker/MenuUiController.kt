@@ -14,6 +14,8 @@ sealed class MenuAction {
     data object ResumePlay : MenuAction()
     data object RestartGame : MenuAction()
     data object ReturnToTitle : MenuAction()
+    data object ToggleSound : MenuAction()
+    data object ToggleHaptics : MenuAction()
     data object ToggleReducedMotion : MenuAction()
     data object ResetHighScore : MenuAction()
     data object RateApp : MenuAction()
@@ -44,11 +46,17 @@ class MenuUiController {
         aboutReturnTarget = OverlayScreen.NONE
     }
 
-    fun handleTap(gameState: GameState, x: Float, y: Float, highScore: Int): MenuAction {
+    fun handleTap(
+        gameState: GameState,
+        x: Float,
+        y: Float,
+        highScore: Int,
+        bestCombo: Int = 0,
+    ): MenuAction {
         return when (overlay) {
             OverlayScreen.CONFIRM_RESET_SCORE -> handleConfirmResetTap(x, y)
             OverlayScreen.ABOUT -> handleAboutTap(x, y)
-            OverlayScreen.SETTINGS -> handleSettingsTap(x, y, highScore)
+            OverlayScreen.SETTINGS -> handleSettingsTap(x, y, highScore, bestCombo)
             OverlayScreen.NONE -> handleBaseScreenTap(gameState, x, y)
         }
     }
@@ -99,10 +107,13 @@ class MenuUiController {
         return MenuAction.None
     }
 
-    private fun handleSettingsTap(x: Float, y: Float, highScore: Int): MenuAction {
+    private fun handleSettingsTap(x: Float, y: Float, highScore: Int, bestCombo: Int): MenuAction {
+        if (contains(settingsSoundBtn, x, y)) return MenuAction.ToggleSound
+        if (contains(settingsHapticsBtn, x, y)) return MenuAction.ToggleHaptics
         if (contains(settingsReducedMotionBtn, x, y)) return MenuAction.ToggleReducedMotion
         if (contains(settingsResetScoreBtn, x, y)) {
-            if (highScore > 0) {
+            val hasSavedRecords = highScore > 0 || bestCombo > 0
+            if (hasSavedRecords) {
                 overlay = OverlayScreen.CONFIRM_RESET_SCORE
             }
             return MenuAction.None
@@ -170,11 +181,13 @@ class MenuUiController {
         val titleAboutBtn = RectF(278f, 360f, 192f, 64f)
 
         // Settings modal (SETTINGS)
-        val settingsCardRect = RectF(46f, 210f, 448f, 540f)
-        val settingsReducedMotionBtn = RectF(70f, 576f, 400f, 68f)
-        val settingsResetScoreBtn = RectF(70f, 456f, 400f, 64f)
-        val settingsAboutBtn = RectF(70f, 376f, 400f, 64f)
-        val settingsDoneBtn = RectF(130f, 244f, 280f, 68f)
+        val settingsCardRect = RectF(46f, 198f, 448f, 608f)
+        val settingsSoundBtn = RectF(70f, 642f, 192f, 64f)
+        val settingsHapticsBtn = RectF(278f, 642f, 192f, 64f)
+        val settingsReducedMotionBtn = RectF(70f, 526f, 400f, 68f)
+        val settingsResetScoreBtn = RectF(70f, 412f, 400f, 64f)
+        val settingsAboutBtn = RectF(70f, 332f, 400f, 64f)
+        val settingsDoneBtn = RectF(130f, 232f, 280f, 68f)
 
         // Confirm Reset modal (CONFIRM_RESET_SCORE)
         val confirmResetCardRect = RectF(46f, 310f, 448f, 320f)
@@ -197,9 +210,11 @@ class MenuUiController {
         val pauseMainMenuBtn = RectF(70f, 296f, 400f, 64f)
 
         // Game Over overlay (GAME_OVER, NONE)
-        val gameOverCardRect = RectF(46f, 224f, 448f, 420f)
-        val gameOverPlayAgainBtn = RectF(70f, 412f, 400f, 68f)
-        val gameOverMainMenuBtn = RectF(70f, 328f, 400f, 64f)
+        val gameOverCardRect = RectF(46f, 236f, 448f, 470f)
+        val gameOverBadgeRect = RectF(94f, 598f, 352f, 36f)
+        val gameOverStatsRect = RectF(70f, 452f, 400f, 132f)
+        val gameOverPlayAgainBtn = RectF(70f, 356f, 400f, 68f)
+        val gameOverMainMenuBtn = RectF(70f, 268f, 400f, 64f)
 
         fun contains(r: RectF, x: Float, y: Float): Boolean =
             x >= r.x && x <= r.right && y >= r.y && y <= r.top
@@ -209,6 +224,8 @@ class MenuUiController {
             titlePlayBtn,
             titleSettingsBtn,
             titleAboutBtn,
+            settingsSoundBtn,
+            settingsHapticsBtn,
             settingsReducedMotionBtn,
             settingsResetScoreBtn,
             settingsAboutBtn,

@@ -1,6 +1,7 @@
 package com.happypuppy.neonbreaker
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -92,5 +93,247 @@ class NeonBreakerEngineTest {
         assertEquals(0, engine.highScore)
         engine.setInitialHighScore(850)
         assertEquals(850, engine.highScore)
+    }
+
+    @Test
+    fun bestComboAndAllTimeBestComboTrackAcrossRestartsAndReset() {
+        val engine = NeonBreakerEngine(Random(42), initialHighScore = 200, initialBestCombo = 1)
+        assertEquals(1, engine.allTimeBestCombo)
+        assertEquals(1, engine.runStartBestCombo)
+        assertFalse(engine.isNewBestCombo)
+
+        engine.startPlay()
+        // Hit two bricks without touching the paddle to build combo = 2
+        val firstBrick = engine.bricks.last()
+        val secondBrick = engine.bricks[engine.bricks.lastIndex - 1]
+        val ball = engine.balls.first()
+        ball.x = firstBrick.rect.centerX
+        ball.y = firstBrick.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 450f
+        repeat(4) { engine.step(0.016f) }
+
+        ball.x = secondBrick.rect.centerX
+        ball.y = secondBrick.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 450f
+        repeat(4) { engine.step(0.016f) }
+
+        assertEquals(2, engine.bestCombo)
+        assertEquals(2, engine.allTimeBestCombo)
+        assertTrue(engine.isNewBestCombo)
+
+        // Restart preserves allTimeBestCombo and resets run bestCombo
+        engine.resetGame(startImmediately = true)
+        assertEquals(0, engine.bestCombo)
+        assertEquals(2, engine.allTimeBestCombo)
+        assertEquals(2, engine.runStartBestCombo)
+        assertFalse(engine.isNewBestCombo)
+
+        // Reset clears both highScore and allTimeBestCombo
+        engine.resetHighScore()
+        assertEquals(0, engine.highScore)
+        assertEquals(0, engine.allTimeBestCombo)
+        assertEquals(0, engine.runStartHighScore)
+        assertEquals(0, engine.runStartBestCombo)
+
+        // applyPersistedRecords restores saved records when READY
+        engine.returnToTitle()
+        engine.applyPersistedRecords(savedHighScore = 900, savedBestCombo = 5)
+        assertEquals(900, engine.highScore)
+        assertEquals(5, engine.allTimeBestCombo)
+        assertEquals(900, engine.runStartHighScore)
+        assertEquals(5, engine.runStartBestCombo)
+    }
+
+    @Test
+    fun newBestFlagsDistinguishBeatingTieLowerAndFirstRun() {
+        // First run with 0 previous records
+        val firstRun = NeonBreakerEngine(Random(42))
+        assertFalse(firstRun.isNewBestScore)
+        assertFalse(firstRun.isNewBestCombo)
+        firstRun.startPlay()
+        val target = firstRun.bricks.last()
+        val ball = firstRun.balls.first()
+        ball.x = target.rect.centerX
+        ball.y = target.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 450f
+        repeat(4) { firstRun.step(0.016f) }
+        assertTrue(firstRun.isNewBestScore)
+        assertTrue(firstRun.isNewBestCombo)
+
+        // Exact tie against runStartHighScore (100) and runStartBestCombo (1) is NOT a new best
+        val tiedRun = NeonBreakerEngine(Random(42), initialHighScore = 100, initialBestCombo = 1)
+        tiedRun.startPlay()
+        val tiedTarget = tiedRun.bricks.last()
+        val tiedBall = tiedRun.balls.first()
+        tiedBall.x = tiedTarget.rect.centerX
+        tiedBall.y = tiedTarget.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        tiedBall.vx = 0f
+        tiedBall.vy = 450f
+        repeat(4) { tiedRun.step(0.016f) }
+        assertEquals(100, tiedRun.score)
+        assertEquals(1, tiedRun.bestCombo)
+        assertFalse(tiedRun.isNewBestScore)
+        assertFalse(tiedRun.isNewBestCombo)
+
+        // Lower than previous best is NOT a new best
+        val lowerRun = NeonBreakerEngine(Random(42), initialHighScore = 1000, initialBestCombo = 4)
+        lowerRun.startPlay()
+        val lowerTarget = lowerRun.bricks.last()
+        val lowerBall = lowerRun.balls.first()
+        lowerBall.x = lowerTarget.rect.centerX
+        lowerBall.y = lowerTarget.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        lowerBall.vx = 0f
+        lowerBall.vy = 450f
+        repeat(4) { lowerRun.step(0.016f) }
+        assertFalse(lowerRun.isNewBestScore)
+        assertFalse(lowerRun.isNewBestCombo)
+
+        // Wave clear bonus pushes score over runStartHighScore (1000 -> wait: 100 + 500 = 600, so use 550)
+        val beatRun = NeonBreakerEngine(Random(42), initialHighScore = 550, initialBestCombo = 1)
+        beatRun.startPlay()
+        val beatTarget = beatRun.bricks.last()
+        val beatBall = beatRun.balls.first()
+        beatBall.x = beatTarget.rect.centerX
+        beatBall.y = beatTarget.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        beatBall.vx = 0f
+        beatBall.vy = 450f
+        repeat(4) { beatRun.step(0.016f) }
+        assertFalse(beatRun.isNewBestScore)
+        beatRun.bricks.clear()
+        beatRun.step(0.016f)
+        assertEquals(600, beatRun.score)
+        assertTrue(beatRun.isNewBestScore)
+    }
+
+    @Test
+    fun reducedMotionDisablesShakeSparksRingsTrailsAndClearsMidRun() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.setReducedMotion(true)
+        engine.startPlay()
+
+        // Hit a multiball brick while reducedMotion is true
+        val multiballBrick = engine.bricks.first { it.multiball }
+        val keeper = engine.bricks.first { !it.multiball }
+        engine.bricks.retainAll { it == multiballBrick || it == keeper }
+        val ball = engine.balls.first()
+        ball.x = multiballBrick.rect.centerX
+        ball.y = multiballBrick.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 450f
+
+        repeat(5) { engine.step(0.016f) }
+        assertEquals(3, engine.balls.size)
+        assertEquals(0f, engine.shakeIntensity, 0.0001f)
+        assertTrue(engine.particles.isEmpty())
+        assertTrue(engine.rings.isEmpty())
+        assertTrue(engine.balls.all { it.trail.isEmpty() })
+
+        // Turn reducedMotion off, generate effects, then toggle back on mid-run -> clears immediately
+        engine.setReducedMotion(false)
+        engine.bricks.clear()
+        engine.step(0.016f)
+        assertTrue(engine.shakeIntensity > 0f)
+        val secondWaveMultiball = engine.bricks.first { it.multiball }
+        val secondWaveKeeper = engine.bricks.first { !it.multiball }
+        engine.bricks.retainAll { it == secondWaveMultiball || it == secondWaveKeeper }
+        val b = engine.balls.first()
+        b.x = secondWaveMultiball.rect.centerX
+        b.y = secondWaveMultiball.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        b.vx = 0f
+        b.vy = 450f
+        repeat(4) { engine.step(0.016f) }
+        assertTrue(engine.particles.isNotEmpty())
+        assertTrue(engine.rings.isNotEmpty())
+        assertTrue(engine.balls.any { it.trail.isNotEmpty() })
+
+        engine.setReducedMotion(true)
+        assertEquals(0f, engine.shakeIntensity, 0.0001f)
+        assertTrue(engine.particles.isEmpty())
+        assertTrue(engine.rings.isEmpty())
+        assertTrue(engine.balls.all { it.trail.isEmpty() })
+    }
+
+    @Test
+    fun lifecyclePauseFreezesSimulationAndResumeRestoresExactBallState() {
+        val engine = NeonBreakerEngine(Random(42))
+        // pauseIfPlaying is a no-op when READY
+        assertFalse(engine.pauseIfPlaying())
+        assertEquals(GameState.READY, engine.state)
+
+        engine.startPlay()
+        repeat(5) { engine.step(0.016f) }
+
+        val ball = engine.balls.first()
+        val savedX = ball.x
+        val savedY = ball.y
+        val savedVx = ball.vx
+        val savedVy = ball.vy
+        val savedBricks = engine.bricks.size
+        val savedLives = engine.lives
+
+        assertTrue(engine.pauseIfPlaying())
+        assertEquals(GameState.PAUSED, engine.state)
+        assertFalse(engine.pauseIfPlaying())
+
+        // Stepping while paused must keep ball, bricks, and lives frozen
+        repeat(30) { engine.step(0.016f) }
+        assertEquals(GameState.PAUSED, engine.state)
+        assertEquals(1, engine.balls.size)
+        assertEquals(savedX, engine.balls.first().x, 0.0001f)
+        assertEquals(savedY, engine.balls.first().y, 0.0001f)
+        assertEquals(savedVx, engine.balls.first().vx, 0.0001f)
+        assertEquals(savedVy, engine.balls.first().vy, 0.0001f)
+        assertEquals(savedBricks, engine.bricks.size)
+        assertEquals(savedLives, engine.lives)
+
+        // Resume restores PLAYING with exact ball position and velocity intact
+        assertTrue(engine.resumeFromPause())
+        assertEquals(GameState.PLAYING, engine.state)
+        assertFalse(engine.resumeFromPause())
+        assertEquals(savedX, engine.balls.first().x, 0.0001f)
+        assertEquals(savedY, engine.balls.first().y, 0.0001f)
+        assertEquals(savedVx, engine.balls.first().vx, 0.0001f)
+        assertEquals(savedVy, engine.balls.first().vy, 0.0001f)
+    }
+
+    @Test
+    fun gameOverAfterThreeLostLivesPreservesRunSummaryAndRecords() {
+        val engine = NeonBreakerEngine(Random(42), initialHighScore = 50, initialBestCombo = 0)
+        engine.startPlay()
+
+        // Break one brick so score = 100, bestCombo = 1
+        val target = engine.bricks.last()
+        val firstBall = engine.balls.first()
+        firstBall.x = target.rect.centerX
+        firstBall.y = target.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        firstBall.vx = 0f
+        firstBall.vy = 450f
+        repeat(4) { engine.step(0.016f) }
+        assertEquals(100, engine.score)
+        assertEquals(1, engine.bestCombo)
+
+        // Lose all 3 lives by dropping the active ball below the playfield bottom
+        repeat(3) {
+            val activeBall = engine.balls.first()
+            activeBall.docked = false
+            activeBall.x = 270f
+            activeBall.y = NeonBreakerEngine.PLAY_BOTTOM - 30f
+            activeBall.vx = 0f
+            activeBall.vy = -500f
+            engine.step(0.016f)
+        }
+
+        assertEquals(GameState.GAME_OVER, engine.state)
+        assertEquals(0, engine.lives)
+        assertEquals(100, engine.score)
+        assertEquals(1, engine.wave)
+        assertEquals(1, engine.bestCombo)
+        assertEquals(100, engine.highScore)
+        assertEquals(1, engine.allTimeBestCombo)
+        assertTrue(engine.isNewBestScore)
+        assertTrue(engine.isNewBestCombo)
     }
 }

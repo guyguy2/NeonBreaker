@@ -12,7 +12,8 @@ class MenuUiControllerTest {
         state: GameState,
         rect: RectF,
         highScore: Int = 0,
-    ): MenuAction = controller.handleTap(state, rect.centerX, rect.centerY, highScore)
+        bestCombo: Int = 0,
+    ): MenuAction = controller.handleTap(state, rect.centerX, rect.centerY, highScore, bestCombo)
 
     @Test
     fun titleMenuButtonsAndStrictOverlayIsolation() {
@@ -66,6 +67,18 @@ class MenuUiControllerTest {
         tapCenter(controller, GameState.READY, MenuUiController.titleSettingsBtn)
         assertEquals(OverlayScreen.SETTINGS, controller.overlay)
 
+        // Toggle sound and haptics
+        assertEquals(
+            MenuAction.ToggleSound,
+            tapCenter(controller, GameState.READY, MenuUiController.settingsSoundBtn),
+        )
+        assertEquals(OverlayScreen.SETTINGS, controller.overlay)
+        assertEquals(
+            MenuAction.ToggleHaptics,
+            tapCenter(controller, GameState.READY, MenuUiController.settingsHapticsBtn),
+        )
+        assertEquals(OverlayScreen.SETTINGS, controller.overlay)
+
         // Toggle reduced motion
         assertEquals(
             MenuAction.ToggleReducedMotion,
@@ -73,11 +86,20 @@ class MenuUiControllerTest {
         )
         assertEquals(OverlayScreen.SETTINGS, controller.overlay)
 
-        // Reset high score when highScore == 0 is a no-op
+        // Reset records when highScore == 0 and bestCombo == 0 is a no-op
         assertEquals(
             MenuAction.None,
-            tapCenter(controller, GameState.READY, MenuUiController.settingsResetScoreBtn, highScore = 0),
+            tapCenter(controller, GameState.READY, MenuUiController.settingsResetScoreBtn, highScore = 0, bestCombo = 0),
         )
+        assertEquals(OverlayScreen.SETTINGS, controller.overlay)
+
+        // Reset records when bestCombo > 0 (even if highScore == 0) opens confirmation modal
+        assertEquals(
+            MenuAction.None,
+            tapCenter(controller, GameState.READY, MenuUiController.settingsResetScoreBtn, highScore = 0, bestCombo = 3),
+        )
+        assertEquals(OverlayScreen.CONFIRM_RESET_SCORE, controller.overlay)
+        tapCenter(controller, GameState.READY, MenuUiController.confirmCancelBtn, highScore = 0, bestCombo = 3)
         assertEquals(OverlayScreen.SETTINGS, controller.overlay)
 
         // Reset high score when highScore > 0 opens confirmation modal
@@ -250,7 +272,7 @@ class MenuUiControllerTest {
     @Test
     fun allInteractiveTargetsMeetTouchSizeWorldBoundsAndModalSpacingInvariants() {
         val rects = MenuUiController.allInteractiveRects()
-        assertEquals(20, rects.size)
+        assertEquals(22, rects.size)
         for (rect in rects) {
             assertTrue(
                 "Target width ${rect.w} < ${MenuUiController.MIN_TOUCH_TARGET_WORLD}: $rect",
@@ -271,6 +293,8 @@ class MenuUiControllerTest {
                 MenuUiController.titleAboutBtn,
             ),
             MenuUiController.settingsCardRect to listOf(
+                MenuUiController.settingsSoundBtn,
+                MenuUiController.settingsHapticsBtn,
                 MenuUiController.settingsReducedMotionBtn,
                 MenuUiController.settingsResetScoreBtn,
                 MenuUiController.settingsAboutBtn,

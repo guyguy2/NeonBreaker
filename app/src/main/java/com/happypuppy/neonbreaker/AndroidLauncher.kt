@@ -11,6 +11,8 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
@@ -18,6 +20,8 @@ import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 class AndroidLauncher : AndroidApplication() {
     @Volatile
     private var firstFrameRendered: Boolean = false
+    private lateinit var game: NeonBreakerGdxGame
+    private var backInvokedCallback: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -35,16 +39,34 @@ class AndroidLauncher : AndroidApplication() {
             useCompass = false
             useImmersiveMode = true
         }
-        initialize(
-            NeonBreakerGdxGame(
-                buildInfo = readAppBuildInfo(),
-                onRateApp = ::openPlayStore,
-                onShareApp = ::shareApp,
-                onPrivacyPolicy = ::openPrivacyPolicy,
-                onFirstFrameRendered = { firstFrameRendered = true },
-            ),
-            config,
+        game = NeonBreakerGdxGame(
+            buildInfo = readAppBuildInfo(),
+            onRateApp = ::openPlayStore,
+            onShareApp = ::shareApp,
+            onPrivacyPolicy = ::openPrivacyPolicy,
+            onFirstFrameRendered = { firstFrameRendered = true },
         )
+        initialize(game, config)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val callback = OnBackInvokedCallback {
+                game.onSystemBackInvoked()
+            }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                callback,
+            )
+            backInvokedCallback = callback
+        }
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (backInvokedCallback as? OnBackInvokedCallback)?.let { callback ->
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+            }
+            backInvokedCallback = null
+        }
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

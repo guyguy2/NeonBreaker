@@ -12,7 +12,7 @@
         android:theme="@style/NeonBreakerTheme">
         <activity
             android:name=".AndroidLauncher"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@style/NeonBreakerTheme.Starting">

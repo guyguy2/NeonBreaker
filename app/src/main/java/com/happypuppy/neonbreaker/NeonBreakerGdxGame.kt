@@ -26,9 +26,7 @@ class NeonBreakerGdxGame(
     private val onFirstFrameRendered: () -> Unit = {},
 ) : ApplicationAdapter() {
     companion object {
-        private const val PREFS_NAME = "neon_breaker_prefs"
-        private const val PREF_HIGH_SCORE = "high_score"
-        private const val PREF_REDUCED_MOTION = "reduced_motion"
+        private const val BACK_DEBOUNCE_MS = 150L
 
         // Option A Dark-First Arcade Surface Palette
         private const val COLOR_BG_CANVAS = 0x0B1020
@@ -61,11 +59,16 @@ class NeonBreakerGdxGame(
     private val engine = NeonBreakerEngine()
     private val splash = StartupSplashController()
     private val menu = MenuUiController()
+    private val repository = NeonBreakerRepository()
     private val touchPoint = Vector2()
     private val scratchColor = Color()
     private var firstFrameNotified = false
-    private var userReducedMotion = false
-    private var persistedHighScore = 0
+    private var persistedProgress = NeonBreakerProgress()
+    private var settings = NeonBreakerSettings()
+    private var lastBackHandledMs: Long = 0L
+
+    val currentSettings: NeonBreakerSettings
+        get() = settings
 
     // Precomputed immutable display labels (zero allocation in render loop)
     private val appTitleUpper = buildInfo.appName.uppercase()
@@ -78,7 +81,7 @@ class NeonBreakerGdxGame(
     private val introHintColor = Color(0.973f, 0.980f, 0.988f, 1f)
 
     private val effectiveReducedMotion: Boolean
-        get() = userReducedMotion || buildInfo.systemReducedMotionProvider()
+        get() = settings.reducedMotion || buildInfo.systemReducedMotionProvider()
 
     override fun create() {
         camera = OrthographicCamera()
@@ -94,7 +97,7 @@ class NeonBreakerGdxGame(
             setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         }
 
-        loadPreferences()
+        loadPersistedProgress()
         Gdx.input.setCatchKey(Input.Keys.BACK, true)
 
         Gdx.input.inputProcessor = object : InputAdapter() {
@@ -108,7 +111,13 @@ class NeonBreakerGdxGame(
                 val y = touchPoint.y
 
                 val wasBlocking = menu.isModalBlockingGameplay(engine.state)
-                val action = menu.handleTap(engine.state, x, y, engine.highScore)
+                val action = menu.handleTap(
+                    engine.state,
+                    x,
+                    y,
+                    engine.highScore,
+                    engine.allTimeBestCombo,
+                )
                 if (action != MenuAction.None) {
                     executeMenuAction(action)
                     return true
@@ -136,21 +145,34 @@ class NeonBreakerGdxGame(
 
             override fun keyDown(keycode: Int): Boolean {
                 if (keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE) {
-                    if (splash.isActive) {
-                        splash.skip()
-                        return true
-                    }
-                    val result = menu.handleBackKey(engine.state)
-                    if (result.action != MenuAction.None) {
-                        executeMenuAction(result.action)
-                    }
-                    if (!result.consumed) {
-                        Gdx.app.exit()
-                    }
+                    handleBackNavigation()
                     return true
                 }
                 return false
             }
+        }
+    }
+
+    fun onSystemBackInvoked() {
+        val app = Gdx.app ?: return
+        app.postRunnable { handleBackNavigation() }
+    }
+
+    fun handleBackNavigation() {
+        val now = System.currentTimeMillis()
+        if (now - lastBackHandledMs < BACK_DEBOUNCE_MS) return
+        lastBackHandledMs = now
+
+        if (splash.isActive) {
+            splash.skip()
+            return
+        }
+        val result = menu.handleBackKey(engine.state)
+        if (result.action != MenuAction.None) {
+            executeMenuAction(result.action)
+        }
+        if (!result.consumed) {
+            Gdx.app?.exit()
         }
     }
 
@@ -164,9 +186,7 @@ class NeonBreakerGdxGame(
             MenuAction.TogglePause -> engine.togglePause()
             MenuAction.ResumePlay -> {
                 menu.closeAllOverlays()
-                if (engine.state == GameState.PAUSED) {
-                    engine.togglePause()
-                }
+                engine.resumeFromPause()
             }
             MenuAction.RestartGame -> {
                 menu.closeAllOverlays()
@@ -176,13 +196,22 @@ class NeonBreakerGdxGame(
                 menu.closeAllOverlays()
                 engine.returnToTitle()
             }
+            MenuAction.ToggleSound -> {
+                settings = settings.copy(soundEnabled = !settings.soundEnabled)
+                persistCurrentProgress()
+            }
+            MenuAction.ToggleHaptics -> {
+                settings = settings.copy(hapticsEnabled = !settings.hapticsEnabled)
+                persistCurrentProgress()
+            }
             MenuAction.ToggleReducedMotion -> {
-                userReducedMotion = !userReducedMotion
-                saveReducedMotion(userReducedMotion)
+                settings = settings.copy(reducedMotion = !settings.reducedMotion)
+                engine.setReducedMotion(effectiveReducedMotion)
+                persistCurrentProgress()
             }
             MenuAction.ResetHighScore -> {
                 engine.resetHighScore()
-                saveHighScore(0)
+                persistCurrentProgress()
             }
             MenuAction.RateApp -> onRateApp()
             MenuAction.ShareApp -> onShareApp()
@@ -190,36 +219,31 @@ class NeonBreakerGdxGame(
         }
     }
 
-    private fun loadPreferences() {
-        try {
-            val prefs = Gdx.app.getPreferences(PREFS_NAME)
-            val savedHighScore = prefs.getInteger(PREF_HIGH_SCORE, 0).coerceAtLeast(0)
-            engine.setInitialHighScore(savedHighScore)
-            persistedHighScore = savedHighScore
-            userReducedMotion = prefs.getBoolean(PREF_REDUCED_MOTION, false)
-        } catch (_: Exception) {
-            // Fall back safely to defaults on unreadable preferences.
-        }
+    private fun loadPersistedProgress() {
+        val loaded = repository.loadProgress()
+        persistedProgress = loaded
+        settings = loaded.settings
+        engine.applyPersistedRecords(loaded.highScore, loaded.bestCombo)
+        engine.setReducedMotion(effectiveReducedMotion)
     }
 
-    private fun saveHighScore(value: Int) {
-        persistedHighScore = value
-        try {
-            val prefs = Gdx.app.getPreferences(PREFS_NAME)
-            prefs.putInteger(PREF_HIGH_SCORE, value)
-            prefs.flush()
-        } catch (_: Exception) {
-            // Ignore persistence failures so gameplay is never interrupted.
-        }
+    private fun persistCurrentProgress() {
+        val snapshot = NeonBreakerProgress(
+            highScore = engine.highScore,
+            bestCombo = engine.allTimeBestCombo,
+            settings = settings,
+        )
+        persistedProgress = snapshot
+        repository.saveProgress(snapshot)
     }
 
-    private fun saveReducedMotion(enabled: Boolean) {
-        try {
-            val prefs = Gdx.app.getPreferences(PREFS_NAME)
-            prefs.putBoolean(PREF_REDUCED_MOTION, enabled)
-            prefs.flush()
-        } catch (_: Exception) {
-            // Ignore persistence failures so gameplay is never interrupted.
+    private fun persistProgressIfDirty() {
+        if (
+            engine.highScore != persistedProgress.highScore ||
+            engine.allTimeBestCombo != persistedProgress.bestCombo ||
+            settings != persistedProgress.settings
+        ) {
+            persistCurrentProgress()
         }
     }
 
@@ -228,23 +252,27 @@ class NeonBreakerGdxGame(
     }
 
     override fun pause() {
-        if (engine.state == GameState.PLAYING) {
-            engine.togglePause()
-        }
-        if (engine.highScore != persistedHighScore) {
-            saveHighScore(engine.highScore)
-        }
+        engine.pauseIfPlaying()
+        persistProgressIfDirty()
+    }
+
+    override fun resume() {
+        engine.setReducedMotion(effectiveReducedMotion)
     }
 
     override fun render() {
         val rawDt = Gdx.graphics.deltaTime
         val reducedMotion = effectiveReducedMotion
+        engine.setReducedMotion(reducedMotion)
         if (splash.isActive) {
             splash.step(rawDt, reducedMotion)
         }
         engine.step(rawDt)
-        if (engine.highScore > persistedHighScore) {
-            saveHighScore(engine.highScore)
+        if (
+            engine.highScore != persistedProgress.highScore ||
+            engine.allTimeBestCombo != persistedProgress.bestCombo
+        ) {
+            persistCurrentProgress()
         }
 
         val sx = if (!reducedMotion && engine.shakeIntensity > 0f) {
@@ -268,7 +296,7 @@ class NeonBreakerGdxGame(
         shapes.projectionMatrix = camera.combined
         batch.projectionMatrix = camera.combined
 
-        drawPlayfieldShapes()
+        drawPlayfieldShapes(reducedMotion)
         drawPlayfieldText()
 
         // Reset camera for crisp unshaken HUD & overlays
@@ -293,7 +321,7 @@ class NeonBreakerGdxGame(
         }
     }
 
-    private fun drawPlayfieldShapes() {
+    private fun drawPlayfieldShapes(reducedMotion: Boolean) {
         // Grid + border lines
         shapes.begin(ShapeRenderer.ShapeType.Line)
         shapes.setColor(0.11f, 0.16f, 0.28f, 0.45f)
@@ -323,7 +351,11 @@ class NeonBreakerGdxGame(
         // Filled elements: stars, bricks, particles, paddle, balls
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         for (s in engine.stars) {
-            val alpha = 0.25f + 0.35f * (0.5f + 0.5f * sin(engine.elapsed * 2.2f + s.phase))
+            val alpha = if (reducedMotion) {
+                0.42f
+            } else {
+                0.25f + 0.35f * (0.5f + 0.5f * sin(engine.elapsed * 2.2f + s.phase))
+            }
             shapes.setColor(0.75f, 0.88f, 1f, alpha)
             shapes.circle(s.x, s.y, s.r, 8)
         }
@@ -361,13 +393,15 @@ class NeonBreakerGdxGame(
         // Balls + motion trail
         for (b in engine.balls) {
             val bc = setScratchHex(b.colorRgb)
-            val total = b.trail.size.coerceAtLeast(1)
-            var idx = 0
-            for (pt in b.trail) {
-                val frac = (idx + 1).toFloat() / total
-                shapes.setColor(bc.r, bc.g, bc.b, frac * 0.35f)
-                shapes.circle(pt.x, pt.y, NeonBreakerEngine.BALL_RADIUS * frac * 0.8f, 10)
-                idx++
+            if (!reducedMotion) {
+                val total = b.trail.size.coerceAtLeast(1)
+                var idx = 0
+                for (pt in b.trail) {
+                    val frac = (idx + 1).toFloat() / total
+                    shapes.setColor(bc.r, bc.g, bc.b, frac * 0.35f)
+                    shapes.circle(pt.x, pt.y, NeonBreakerEngine.BALL_RADIUS * frac * 0.8f, 10)
+                    idx++
+                }
             }
             shapes.setColor(bc.r, bc.g, bc.b, 0.25f)
             shapes.circle(b.x, b.y, NeonBreakerEngine.BALL_RADIUS + 4f, 16)
@@ -491,8 +525,14 @@ class NeonBreakerGdxGame(
         drawCenteredText(appTitleUpper, cx, 670f, 2.05f, setScratchHex(COLOR_TEXT_PRIMARY))
         drawCenteredText("Drag the paddle. Break every brick.", cx, 616f, 1.12f, setScratchHex(COLOR_TEXT_SECONDARY))
         drawCenteredText("Hit gold +2 bricks for multi-ball.", cx, 582f, 1.02f, setScratchHex(COLOR_TEXT_SECONDARY))
-        if (engine.highScore > 0) {
-            drawCenteredText("BEST SCORE: ${engine.highScore}", cx, 544f, 1.12f, setScratchHex(COLOR_ACCENT_SUCCESS))
+        if (engine.highScore > 0 || engine.allTimeBestCombo > 0) {
+            drawCenteredText(
+                "BEST: ${engine.highScore}  |  COMBO: x${engine.allTimeBestCombo}",
+                cx,
+                544f,
+                1.08f,
+                setScratchHex(COLOR_ACCENT_SUCCESS),
+            )
         } else {
             drawCenteredText("3 LIVES  |  COMBO UP TO x6", cx, 544f, 1.02f, setScratchHex(COLOR_ACCENT_PRIMARY))
         }
@@ -506,13 +546,15 @@ class NeonBreakerGdxGame(
 
     private fun drawSettingsOverlay() {
         val card = MenuUiController.settingsCardRect
+        val soundBtn = MenuUiController.settingsSoundBtn
+        val hapticsBtn = MenuUiController.settingsHapticsBtn
         val reducedBtn = MenuUiController.settingsReducedMotionBtn
         val resetBtn = MenuUiController.settingsResetScoreBtn
         val aboutBtn = MenuUiController.settingsAboutBtn
         val doneBtn = MenuUiController.settingsDoneBtn
-        val hasHighScore = engine.highScore > 0
+        val hasSavedRecords = engine.highScore > 0 || engine.allTimeBestCombo > 0
         val systemReduced = buildInfo.systemReducedMotionProvider()
-        val reducedActive = userReducedMotion || systemReduced
+        val reducedActive = settings.reducedMotion || systemReduced
 
         enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
@@ -521,8 +563,10 @@ class NeonBreakerGdxGame(
         setHexColor(COLOR_SURFACE_HUD, 0.96f)
         shapes.rect(card.x, card.y, card.w, card.h)
         setHexColor(COLOR_SURFACE_ELEVATED, 1f)
+        shapes.rect(soundBtn.x, soundBtn.y, soundBtn.w, soundBtn.h)
+        shapes.rect(hapticsBtn.x, hapticsBtn.y, hapticsBtn.w, hapticsBtn.h)
         shapes.rect(reducedBtn.x, reducedBtn.y, reducedBtn.w, reducedBtn.h)
-        setHexColor(if (hasHighScore) COLOR_BUTTON_DANGER_FILL else COLOR_SURFACE_DISABLED, 1f)
+        setHexColor(if (hasSavedRecords) COLOR_BUTTON_DANGER_FILL else COLOR_SURFACE_DISABLED, 1f)
         shapes.rect(resetBtn.x, resetBtn.y, resetBtn.w, resetBtn.h)
         setHexColor(COLOR_SURFACE_ELEVATED, 1f)
         shapes.rect(aboutBtn.x, aboutBtn.y, aboutBtn.w, aboutBtn.h)
@@ -534,9 +578,13 @@ class NeonBreakerGdxGame(
         setHexColor(COLOR_ACCENT_PRIMARY, 1f)
         shapes.rect(card.x, card.y, card.w, card.h)
         shapes.rect(doneBtn.x, doneBtn.y, doneBtn.w, doneBtn.h)
+        setHexColor(if (settings.soundEnabled) COLOR_ACCENT_PRIMARY else COLOR_BORDER_SUBTLE, 1f)
+        shapes.rect(soundBtn.x, soundBtn.y, soundBtn.w, soundBtn.h)
+        setHexColor(if (settings.hapticsEnabled) COLOR_ACCENT_PRIMARY else COLOR_BORDER_SUBTLE, 1f)
+        shapes.rect(hapticsBtn.x, hapticsBtn.y, hapticsBtn.w, hapticsBtn.h)
         setHexColor(if (reducedActive) COLOR_ACCENT_PRIMARY else COLOR_BORDER_SUBTLE, 1f)
         shapes.rect(reducedBtn.x, reducedBtn.y, reducedBtn.w, reducedBtn.h)
-        setHexColor(if (hasHighScore) COLOR_ACCENT_DANGER else COLOR_BORDER_SUBTLE, 1f)
+        setHexColor(if (hasSavedRecords) COLOR_ACCENT_DANGER else COLOR_BORDER_SUBTLE, 1f)
         shapes.rect(resetBtn.x, resetBtn.y, resetBtn.w, resetBtn.h)
         setHexColor(COLOR_BORDER_SUBTLE, 1f)
         shapes.rect(aboutBtn.x, aboutBtn.y, aboutBtn.w, aboutBtn.h)
@@ -544,26 +592,33 @@ class NeonBreakerGdxGame(
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText("SETTINGS", cx, 714f, 1.85f, setScratchHex(COLOR_TEXT_PRIMARY))
-        drawCenteredText("ACCESSIBILITY & DATA", cx, 668f, 0.96f, setScratchHex(COLOR_ACCENT_PRIMARY))
+        drawCenteredText("SETTINGS", cx, 772f, 1.85f, setScratchHex(COLOR_TEXT_PRIMARY))
+        drawCenteredText("AUDIO & HAPTICS", cx, 724f, 0.96f, setScratchHex(COLOR_ACCENT_PRIMARY))
+
+        val soundLabel = if (settings.soundEnabled) "SOUND: ON" else "SOUND: OFF"
+        drawCenteredText(soundLabel, soundBtn.centerX, soundBtn.centerY, 1.05f, setScratchHex(COLOR_TEXT_PRIMARY))
+        val hapticsLabel = if (settings.hapticsEnabled) "HAPTICS: ON" else "HAPTICS: OFF"
+        drawCenteredText(hapticsLabel, hapticsBtn.centerX, hapticsBtn.centerY, 1.05f, setScratchHex(COLOR_TEXT_PRIMARY))
+
+        drawCenteredText("ACCESSIBILITY & DATA", cx, 618f, 0.96f, setScratchHex(COLOR_ACCENT_PRIMARY))
 
         val reducedLabel = when {
-            userReducedMotion -> "REDUCED MOTION: ON"
+            settings.reducedMotion -> "REDUCED MOTION: ON"
             systemReduced -> "REDUCED MOTION: SYSTEM"
             else -> "REDUCED MOTION: OFF"
         }
         drawCenteredText(reducedLabel, reducedBtn.centerX, reducedBtn.centerY, 1.12f, setScratchHex(COLOR_TEXT_PRIMARY))
 
-        val reducedHint = if (systemReduced && !userReducedMotion) {
+        val reducedHint = if (systemReduced && !settings.reducedMotion) {
             "System reduced motion active"
         } else {
-            "Disables screen shake and intro motion"
+            "Disables shake & heavy particles"
         }
-        drawCenteredText(reducedHint, cx, 550f, 0.90f, setScratchHex(COLOR_TEXT_SECONDARY))
+        drawCenteredText(reducedHint, cx, 502f, 0.90f, setScratchHex(COLOR_TEXT_SECONDARY))
 
-        if (hasHighScore) {
+        if (hasSavedRecords) {
             drawCenteredText(
-                "RESET HIGH SCORE (${engine.highScore})",
+                "RESET BEST (${engine.highScore})",
                 resetBtn.centerX,
                 resetBtn.centerY,
                 1.08f,
@@ -571,7 +626,7 @@ class NeonBreakerGdxGame(
             )
         } else {
             drawCenteredText(
-                "NO HIGH SCORE SAVED",
+                "NO RECORDS SAVED",
                 resetBtn.centerX,
                 resetBtn.centerY,
                 1.05f,
@@ -612,8 +667,8 @@ class NeonBreakerGdxGame(
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
         drawCenteredText("RESET HIGH SCORE?", cx, 578f, 1.6f, setScratchHex(COLOR_TEXT_PRIMARY))
-        drawCenteredText("Current best: ${engine.highScore}", cx, 518f, 1.18f, setScratchHex(COLOR_ACCENT_SUCCESS))
-        drawCenteredText("This clears your saved best score.", cx, 474f, 1.02f, setScratchHex(COLOR_TEXT_SECONDARY))
+        drawCenteredText("Best: ${engine.highScore} | Combo: x${engine.allTimeBestCombo}", cx, 518f, 1.15f, setScratchHex(COLOR_ACCENT_SUCCESS))
+        drawCenteredText("Clears saved best score and combo.", cx, 474f, 1.02f, setScratchHex(COLOR_TEXT_SECONDARY))
         drawCenteredText("CANCEL", cancelBtn.centerX, cancelBtn.centerY, 1.25f, setScratchHex(COLOR_TEXT_PRIMARY))
         drawCenteredText("RESET", resetBtn.centerX, resetBtn.centerY, 1.25f, setScratchHex(COLOR_TEXT_PRIMARY))
         batch.end()
@@ -730,8 +785,11 @@ class NeonBreakerGdxGame(
 
     private fun drawGameOverOverlay() {
         val card = MenuUiController.gameOverCardRect
+        val badge = MenuUiController.gameOverBadgeRect
+        val stats = MenuUiController.gameOverStatsRect
         val playAgainBtn = MenuUiController.gameOverPlayAgainBtn
         val mainMenuBtn = MenuUiController.gameOverMainMenuBtn
+        val hasNewRecord = engine.isNewBestScore || engine.isNewBestCombo
 
         enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
@@ -739,6 +797,11 @@ class NeonBreakerGdxGame(
         shapes.rect(0f, 0f, NeonBreakerEngine.WORLD_W, NeonBreakerEngine.PLAY_TOP)
         setHexColor(COLOR_SURFACE_HUD, 0.96f)
         shapes.rect(card.x, card.y, card.w, card.h)
+        setHexColor(COLOR_SURFACE_ELEVATED, 1f)
+        shapes.rect(stats.x, stats.y, stats.w, stats.h)
+        if (hasNewRecord) {
+            shapes.rect(badge.x, badge.y, badge.w, badge.h)
+        }
         setHexColor(COLOR_BUTTON_PRIMARY, 1f)
         shapes.rect(playAgainBtn.x, playAgainBtn.y, playAgainBtn.w, playAgainBtn.h)
         setHexColor(COLOR_SURFACE_ELEVATED, 1f)
@@ -750,19 +813,50 @@ class NeonBreakerGdxGame(
         shapes.rect(card.x, card.y, card.w, card.h)
         shapes.rect(playAgainBtn.x, playAgainBtn.y, playAgainBtn.w, playAgainBtn.h)
         setHexColor(COLOR_BORDER_SUBTLE, 1f)
+        shapes.rect(stats.x, stats.y, stats.w, stats.h)
         shapes.rect(mainMenuBtn.x, mainMenuBtn.y, mainMenuBtn.w, mainMenuBtn.h)
+        if (hasNewRecord) {
+            setHexColor(COLOR_ACCENT_SUCCESS, 1f)
+            shapes.rect(badge.x, badge.y, badge.w, badge.h)
+        }
         shapes.end()
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText("GAME OVER", cx, 604f, 1.95f, setScratchHex(COLOR_TEXT_PRIMARY))
-        drawCenteredText("Score: ${engine.score} | Best: ${engine.highScore}", cx, 554f, 1.2f, setScratchHex(COLOR_TEXT_SECONDARY))
-        drawCenteredText("Wave: ${engine.wave} | Best Combo: x${engine.bestCombo}", cx, 518f, 1.1f, setScratchHex(COLOR_ACCENT_GOLD))
+        drawCenteredText("GAME OVER", cx, 668f, 1.95f, setScratchHex(COLOR_TEXT_PRIMARY))
+        if (hasNewRecord) {
+            val badgeText = when {
+                engine.isNewBestScore && engine.isNewBestCombo -> "NEW BEST SCORE & COMBO!"
+                engine.isNewBestScore -> "NEW BEST SCORE!"
+                else -> "NEW BEST COMBO!"
+            }
+            drawCenteredText(badgeText, badge.centerX, badge.centerY, 1.02f, setScratchHex(COLOR_ACCENT_SUCCESS))
+        }
+        val scoreLineColor = if (engine.isNewBestScore) COLOR_ACCENT_SUCCESS else COLOR_TEXT_PRIMARY
+        drawCenteredText(
+            "SCORE ${engine.score}  |  BEST ${engine.highScore}",
+            cx,
+            558f,
+            1.15f,
+            setScratchHex(scoreLineColor),
+        )
+        drawCenteredText(
+            "WAVE REACHED: ${engine.wave}",
+            cx,
+            518f,
+            1.08f,
+            setScratchHex(COLOR_TEXT_SECONDARY),
+        )
+        val comboLineColor = if (engine.isNewBestCombo) COLOR_ACCENT_SUCCESS else COLOR_ACCENT_GOLD
+        drawCenteredText(
+            "BEST COMBO: x${engine.bestCombo}  (ALL-TIME x${engine.allTimeBestCombo})",
+            cx,
+            480f,
+            0.98f,
+            setScratchHex(comboLineColor),
+        )
         drawCenteredText("PLAY AGAIN", playAgainBtn.centerX, playAgainBtn.centerY, 1.35f, Color.WHITE)
         drawCenteredText("MAIN MENU", mainMenuBtn.centerX, mainMenuBtn.centerY, 1.15f, setScratchHex(COLOR_TEXT_PRIMARY))
-        if (engine.score > 0 && engine.score >= engine.highScore) {
-            drawCenteredText("NEW BEST SCORE!", cx, 276f, 1.12f, setScratchHex(COLOR_ACCENT_SUCCESS))
-        }
         batch.end()
     }
 
@@ -836,9 +930,7 @@ class NeonBreakerGdxGame(
     }
 
     override fun dispose() {
-        if (engine.highScore != persistedHighScore) {
-            saveHighScore(engine.highScore)
-        }
+        persistProgressIfDirty()
         shapes.dispose()
         batch.dispose()
         font.dispose()

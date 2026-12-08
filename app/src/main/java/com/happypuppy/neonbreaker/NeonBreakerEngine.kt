@@ -77,6 +77,7 @@ data class StarEntity(val x: Float, val y: Float, val r: Float, val phase: Float
 class NeonBreakerEngine(
     private val rng: Random = Random.Default,
     initialHighScore: Int = 0,
+    initialBestCombo: Int = 0,
 ) {
     companion object {
         const val WORLD_W = 540f
@@ -108,6 +109,17 @@ class NeonBreakerEngine(
     var highScore: Int = max(0, initialHighScore)
     var combo: Int = 0
     var bestCombo: Int = 0
+    var allTimeBestCombo: Int = max(0, initialBestCombo)
+    var runStartHighScore: Int = highScore
+        private set
+    var runStartBestCombo: Int = allTimeBestCombo
+        private set
+    val isNewBestScore: Boolean
+        get() = score > 0 && score > runStartHighScore
+    val isNewBestCombo: Boolean
+        get() = bestCombo > 0 && bestCombo > runStartBestCombo
+    var reducedMotion: Boolean = false
+        private set
     var lives: Int = 3
     var wave: Int = 1
 
@@ -144,10 +156,13 @@ class NeonBreakerEngine(
         score = 0
         combo = 0
         bestCombo = 0
+        runStartHighScore = highScore
+        runStartBestCombo = allTimeBestCombo
         lives = 3
         wave = 1
         paddleX = 270f
         paddleTargetX = 270f
+        shakeIntensity = 0f
         particles.clear()
         rings.clear()
         popups.clear()
@@ -161,12 +176,55 @@ class NeonBreakerEngine(
         }
     }
 
+    fun setReducedMotion(enabled: Boolean) {
+        reducedMotion = enabled
+        if (enabled) {
+            particles.clear()
+            rings.clear()
+            shakeIntensity = 0f
+            for (b in balls) {
+                b.trail.clear()
+            }
+        }
+    }
+
+    fun applyPersistedRecords(savedHighScore: Int, savedBestCombo: Int) {
+        highScore = max(0, max(savedHighScore, score))
+        allTimeBestCombo = max(0, max(savedBestCombo, bestCombo))
+        if (state == GameState.READY) {
+            runStartHighScore = highScore
+            runStartBestCombo = allTimeBestCombo
+        }
+    }
+
     fun setInitialHighScore(value: Int) {
         highScore = max(0, max(value, score))
+        if (state == GameState.READY) {
+            runStartHighScore = highScore
+        }
     }
 
     fun resetHighScore() {
         highScore = 0
+        allTimeBestCombo = 0
+        runStartHighScore = 0
+        runStartBestCombo = 0
+    }
+
+    fun pauseIfPlaying(): Boolean {
+        if (state == GameState.PLAYING) {
+            state = GameState.PAUSED
+            return true
+        }
+        return false
+    }
+
+    fun resumeFromPause(): Boolean {
+        if (state == GameState.PAUSED) {
+            state = GameState.PLAYING
+            return true
+        }
+        return false
     }
 
     fun returnToTitle() {
@@ -259,11 +317,17 @@ class NeonBreakerEngine(
     }
 
     fun step(rawDt: Float) {
-        val dt = min(rawDt, 0.033f)
+        val dt = rawDt.coerceIn(0f, 0.033f)
         elapsed += dt
         paddleFlash = max(0f, paddleFlash - dt * 4f)
         if (waveBannerTimer > 0f) waveBannerTimer = max(0f, waveBannerTimer - dt)
-        shakeIntensity = if (shakeIntensity > 0.1f) max(0f, shakeIntensity - dt * 28f) else 0f
+        shakeIntensity = if (reducedMotion) {
+            0f
+        } else if (shakeIntensity > 0.1f) {
+            max(0f, shakeIntensity - dt * 28f)
+        } else {
+            0f
+        }
 
         when (state) {
             GameState.PLAYING -> {
@@ -276,7 +340,9 @@ class NeonBreakerEngine(
                     spawnWave(wave)
                     spawnDockedBall()
                     launchDockedBalls()
-                    shakeIntensity = 7f
+                    if (!reducedMotion) {
+                        shakeIntensity = 7f
+                    }
                 }
             }
             GameState.READY -> {
@@ -312,16 +378,16 @@ class NeonBreakerEngine(
             if (b.x - BALL_RADIUS < PLAY_LEFT) {
                 b.x = PLAY_LEFT + BALL_RADIUS
                 b.vx = abs(b.vx)
-                spawnSparks(b.x, b.y, 0x22D3EE, 4)
+                if (!reducedMotion) spawnSparks(b.x, b.y, 0x22D3EE, 4)
             } else if (b.x + BALL_RADIUS > PLAY_RIGHT) {
                 b.x = PLAY_RIGHT - BALL_RADIUS
                 b.vx = -abs(b.vx)
-                spawnSparks(b.x, b.y, 0x22D3EE, 4)
+                if (!reducedMotion) spawnSparks(b.x, b.y, 0x22D3EE, 4)
             }
             if (b.y + BALL_RADIUS > PLAY_TOP) {
                 b.y = PLAY_TOP - BALL_RADIUS
                 b.vy = -abs(b.vy)
-                spawnSparks(b.x, b.y, 0x22D3EE, 4)
+                if (!reducedMotion) spawnSparks(b.x, b.y, 0x22D3EE, 4)
             }
 
             // Paddle bounce (moving downward: vy < 0)
@@ -334,7 +400,7 @@ class NeonBreakerEngine(
                 b.y = paddleRect.top + BALL_RADIUS + 0.5f
                 combo = 0
                 paddleFlash = 1f
-                spawnSparks(b.x, paddleRect.top, 0x22D3EE, 6)
+                if (!reducedMotion) spawnSparks(b.x, paddleRect.top, 0x22D3EE, 6)
             }
 
             // Brick collisions
@@ -349,18 +415,25 @@ class NeonBreakerEngine(
                     br.hp--
                     br.hitFlash = 1f
                     combo++
-                    if (combo > bestCombo) bestCombo = combo
+                    if (combo > bestCombo) {
+                        bestCombo = combo
+                        if (bestCombo > allTimeBestCombo) {
+                            allTimeBestCombo = bestCombo
+                        }
+                    }
 
                     val centerX = br.rect.centerX
                     val centerY = br.rect.centerY
                     if (br.hp <= 0) {
                         val pts = (if (br.multiball) 150 else 100) * min(combo, 6)
                         addScore(pts)
-                        spawnSparks(centerX, centerY, br.colorRgb, 14)
+                        if (!reducedMotion) spawnSparks(centerX, centerY, br.colorRgb, 14)
                         if (br.multiball) {
-                            rings.add(RingEntity(centerX, centerY, 0xFDE047))
+                            if (!reducedMotion) {
+                                rings.add(RingEntity(centerX, centerY, 0xFDE047))
+                                shakeIntensity = max(shakeIntensity, 8f)
+                            }
                             popups.add(PopupEntity(centerX, centerY, "MULTI-BALL!", 0xFDE047))
-                            shakeIntensity = max(shakeIntensity, 8f)
                             val spd = sqrt(b.vx * b.vx + b.vy * b.vy)
                             for (dir in floatArrayOf(-1f, 1f)) {
                                 val a = dir * 28f * (PI.toFloat() / 180f)
@@ -378,20 +451,28 @@ class NeonBreakerEngine(
                         } else {
                             val label = if (combo <= 1) "+$pts" else "+$pts x$combo"
                             popups.add(PopupEntity(centerX, centerY, label, br.colorRgb))
-                            shakeIntensity = max(shakeIntensity, 4.2f)
+                            if (!reducedMotion) {
+                                shakeIntensity = max(shakeIntensity, 4.2f)
+                            }
                         }
                         bricks.removeAt(i)
                     } else {
                         addScore(40)
-                        spawnSparks(centerX, centerY, 0xFFFFFF, 6)
-                        shakeIntensity = max(shakeIntensity, 2.5f)
+                        if (!reducedMotion) {
+                            spawnSparks(centerX, centerY, 0xFFFFFF, 6)
+                            shakeIntensity = max(shakeIntensity, 2.5f)
+                        }
                     }
                     break
                 }
             }
 
-            b.trail.addLast(Vec2(b.x, b.y))
-            if (b.trail.size > 10) b.trail.removeFirst()
+            if (reducedMotion) {
+                b.trail.clear()
+            } else {
+                b.trail.addLast(Vec2(b.x, b.y))
+                if (b.trail.size > 10) b.trail.removeFirst()
+            }
 
             if (b.y + BALL_RADIUS >= PLAY_BOTTOM - 24f) {
                 surviving.add(b)
@@ -405,7 +486,9 @@ class NeonBreakerEngine(
         if (balls.isEmpty()) {
             lives--
             combo = 0
-            shakeIntensity = 9f
+            if (!reducedMotion) {
+                shakeIntensity = 9f
+            }
             if (lives <= 0) {
                 state = GameState.GAME_OVER
             } else {
@@ -443,6 +526,7 @@ class NeonBreakerEngine(
     }
 
     private fun spawnSparks(x: Float, y: Float, colorRgb: Int, count: Int) {
+        if (reducedMotion) return
         repeat(count) {
             val a = rng.nextFloat() * (PI.toFloat() * 2f)
             val spd = 75f + rng.nextFloat() * 195f
