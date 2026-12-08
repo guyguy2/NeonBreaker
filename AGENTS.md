@@ -24,4 +24,3 @@ Repo-specific contract for **Neon Breaker**. Workspace rules in [../AGENTS.md](.
 
 ## Known gaps (before Play)
 - No upload keystore, Play Console app, or `play_app_id` yet (owner-gated).
-- No data-extraction/backup rules (`allowBackup=true` with defaults).
