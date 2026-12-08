@@ -22,7 +22,6 @@ Repo-specific contract for **Neon Breaker**. Workspace rules in [../AGENTS.md](.
 - CI/CD alias `neonbreaker` in `/Users/guy/dev/android/cicd/apps.json`; state in `/Users/guy/dev/android/cicd/app-state.md`.
 
 ## Known gaps (before Play)
-- No audio or haptics.
 - No `docs/store-assets/` (listing text, 512 icon, feature graphic, menu and gameplay screenshots).
 - No upload keystore, Play Console app, or `play_app_id` yet (owner-gated).
 - No data-extraction/backup rules (`allowBackup=true` with defaults).

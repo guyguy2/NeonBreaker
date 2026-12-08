@@ -11,6 +11,17 @@ import kotlin.random.Random
 
 enum class GameState { READY, PLAYING, PAUSED, GAME_OVER }
 
+sealed class NeonBreakerEvent {
+    data class PaddleHit(val x: Float, val relativeOffset: Float) : NeonBreakerEvent()
+    data class BrickHit(val x: Float, val combo: Int) : NeonBreakerEvent()
+    data class ArmoredBrickHit(val x: Float, val combo: Int) : NeonBreakerEvent()
+    data class BrickBroken(val x: Float, val combo: Int, val multiball: Boolean) : NeonBreakerEvent()
+    data class MultiballTriggered(val x: Float) : NeonBreakerEvent()
+    data class LifeLost(val remainingLives: Int) : NeonBreakerEvent()
+    data class WaveCleared(val newWave: Int) : NeonBreakerEvent()
+    data object GameOver : NeonBreakerEvent()
+}
+
 data class Vec2(var x: Float, var y: Float)
 
 data class RectF(val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -137,6 +148,17 @@ class NeonBreakerEngine(
     val rings = mutableListOf<RingEntity>()
     val popups = mutableListOf<PopupEntity>()
     val stars = mutableListOf<StarEntity>()
+    private val pendingEvents = ArrayList<NeonBreakerEvent>(16)
+
+    fun drainEvents(out: MutableList<NeonBreakerEvent>) {
+        if (pendingEvents.isEmpty()) return
+        out.addAll(pendingEvents)
+        pendingEvents.clear()
+    }
+
+    fun clearPendingEvents() {
+        pendingEvents.clear()
+    }
 
     init {
         repeat(42) {
@@ -166,6 +188,7 @@ class NeonBreakerEngine(
         particles.clear()
         rings.clear()
         popups.clear()
+        pendingEvents.clear()
         spawnWave(wave)
         spawnDockedBall()
         if (startImmediately) {
@@ -252,8 +275,9 @@ class NeonBreakerEngine(
         paddleTargetX = worldX.coerceIn(PLAY_LEFT + PADDLE_W * 0.5f, PLAY_RIGHT - PADDLE_W * 0.5f)
     }
 
-    fun launchDockedBalls() {
+    fun launchDockedBalls(): Boolean {
         val speed = BASE_BALL_SPEED + (wave - 1) * 35f
+        var launchedAny = false
         for (b in balls) {
             if (b.docked) {
                 b.docked = false
@@ -261,8 +285,10 @@ class NeonBreakerEngine(
                 if (abs(angle) < 0.14f) angle = 0.24f
                 b.vx = sin(angle) * speed
                 b.vy = cos(angle) * speed
+                launchedAny = true
             }
         }
+        return launchedAny
     }
 
     private fun spawnWave(waveNum: Int) {
@@ -337,6 +363,7 @@ class NeonBreakerEngine(
                 if (bricks.isEmpty()) {
                     wave++
                     addScore(500)
+                    pendingEvents.add(NeonBreakerEvent.WaveCleared(newWave = wave))
                     spawnWave(wave)
                     spawnDockedBall()
                     launchDockedBalls()
@@ -400,6 +427,7 @@ class NeonBreakerEngine(
                 b.y = paddleRect.top + BALL_RADIUS + 0.5f
                 combo = 0
                 paddleFlash = 1f
+                pendingEvents.add(NeonBreakerEvent.PaddleHit(x = b.x, relativeOffset = rel))
                 if (!reducedMotion) spawnSparks(b.x, paddleRect.top, 0x22D3EE, 6)
             }
 
@@ -429,6 +457,8 @@ class NeonBreakerEngine(
                         addScore(pts)
                         if (!reducedMotion) spawnSparks(centerX, centerY, br.colorRgb, 14)
                         if (br.multiball) {
+                            pendingEvents.add(NeonBreakerEvent.BrickBroken(x = centerX, combo = combo, multiball = true))
+                            pendingEvents.add(NeonBreakerEvent.MultiballTriggered(x = centerX))
                             if (!reducedMotion) {
                                 rings.add(RingEntity(centerX, centerY, 0xFDE047))
                                 shakeIntensity = max(shakeIntensity, 8f)
@@ -449,6 +479,8 @@ class NeonBreakerEngine(
                                 )
                             }
                         } else {
+                            pendingEvents.add(NeonBreakerEvent.BrickHit(x = centerX, combo = combo))
+                            pendingEvents.add(NeonBreakerEvent.BrickBroken(x = centerX, combo = combo, multiball = false))
                             val label = if (combo <= 1) "+$pts" else "+$pts x$combo"
                             popups.add(PopupEntity(centerX, centerY, label, br.colorRgb))
                             if (!reducedMotion) {
@@ -457,6 +489,7 @@ class NeonBreakerEngine(
                         }
                         bricks.removeAt(i)
                     } else {
+                        pendingEvents.add(NeonBreakerEvent.ArmoredBrickHit(x = centerX, combo = combo))
                         addScore(40)
                         if (!reducedMotion) {
                             spawnSparks(centerX, centerY, 0xFFFFFF, 6)
@@ -491,7 +524,10 @@ class NeonBreakerEngine(
             }
             if (lives <= 0) {
                 state = GameState.GAME_OVER
+                pendingEvents.add(NeonBreakerEvent.LifeLost(remainingLives = 0))
+                pendingEvents.add(NeonBreakerEvent.GameOver)
             } else {
+                pendingEvents.add(NeonBreakerEvent.LifeLost(remainingLives = lives))
                 spawnDockedBall()
             }
         }

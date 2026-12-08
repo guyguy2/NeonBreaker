@@ -60,6 +60,8 @@ class NeonBreakerGdxGame(
     private val splash = StartupSplashController()
     private val menu = MenuUiController()
     private val repository = NeonBreakerRepository()
+    private val audio = NeonBreakerAudioController(GdxAudioBackend())
+    private val frameEvents = ArrayList<NeonBreakerEvent>(16)
     private val touchPoint = Vector2()
     private val scratchColor = Color()
     private var firstFrameNotified = false
@@ -97,19 +99,24 @@ class NeonBreakerGdxGame(
             setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         }
 
+        audio.load()
         loadPersistedProgress()
+        syncMusicState()
         Gdx.input.setCatchKey(Input.Keys.BACK, true)
 
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if (splash.isActive) {
                     splash.skip()
+                    audio.playUiTap()
+                    syncMusicState()
                     return true
                 }
                 viewport.unproject(touchPoint.set(screenX.toFloat(), screenY.toFloat()))
                 val x = touchPoint.x
                 val y = touchPoint.y
 
+                val prevOverlay = menu.overlay
                 val wasBlocking = menu.isModalBlockingGameplay(engine.state)
                 val action = menu.handleTap(
                     engine.state,
@@ -120,6 +127,13 @@ class NeonBreakerGdxGame(
                 )
                 if (action != MenuAction.None) {
                     executeMenuAction(action)
+                    audio.playUiTap()
+                    syncMusicState()
+                    return true
+                }
+                if (menu.overlay != prevOverlay) {
+                    audio.playUiTap()
+                    syncMusicState()
                     return true
                 }
                 if (wasBlocking || menu.isModalBlockingGameplay(engine.state)) {
@@ -128,7 +142,9 @@ class NeonBreakerGdxGame(
 
                 if (y < NeonBreakerEngine.PLAY_TOP) {
                     engine.setPaddleTarget(x)
-                    engine.launchDockedBalls()
+                    if (engine.launchDockedBalls()) {
+                        audio.playPaddleLaunch(x)
+                    }
                 }
                 return true
             }
@@ -165,11 +181,19 @@ class NeonBreakerGdxGame(
 
         if (splash.isActive) {
             splash.skip()
+            audio.playUiTap()
+            syncMusicState()
             return
         }
+        val prevOverlay = menu.overlay
         val result = menu.handleBackKey(engine.state)
         if (result.action != MenuAction.None) {
             executeMenuAction(result.action)
+            audio.playUiTap()
+            syncMusicState()
+        } else if (menu.overlay != prevOverlay) {
+            audio.playUiTap()
+            syncMusicState()
         }
         if (!result.consumed) {
             Gdx.app?.exit()
@@ -198,10 +222,12 @@ class NeonBreakerGdxGame(
             }
             MenuAction.ToggleSound -> {
                 settings = settings.copy(soundEnabled = !settings.soundEnabled)
+                audio.applySettings(settings)
                 persistCurrentProgress()
             }
             MenuAction.ToggleHaptics -> {
                 settings = settings.copy(hapticsEnabled = !settings.hapticsEnabled)
+                audio.applySettings(settings)
                 persistCurrentProgress()
             }
             MenuAction.ToggleReducedMotion -> {
@@ -223,8 +249,17 @@ class NeonBreakerGdxGame(
         val loaded = repository.loadProgress()
         persistedProgress = loaded
         settings = loaded.settings
+        audio.applySettings(settings)
         engine.applyPersistedRecords(loaded.highScore, loaded.bestCombo)
         engine.setReducedMotion(effectiveReducedMotion)
+    }
+
+    private fun syncMusicState() {
+        audio.updateMusicState(
+            gameState = engine.state,
+            modalOpen = menu.overlay != OverlayScreen.NONE,
+            splashActive = splash.isActive,
+        )
     }
 
     private fun persistCurrentProgress() {
@@ -253,11 +288,14 @@ class NeonBreakerGdxGame(
 
     override fun pause() {
         engine.pauseIfPlaying()
+        audio.onAppPause()
         persistProgressIfDirty()
     }
 
     override fun resume() {
         engine.setReducedMotion(effectiveReducedMotion)
+        audio.onAppResume()
+        syncMusicState()
     }
 
     override fun render() {
@@ -268,6 +306,13 @@ class NeonBreakerGdxGame(
             splash.step(rawDt, reducedMotion)
         }
         engine.step(rawDt)
+        frameEvents.clear()
+        engine.drainEvents(frameEvents)
+        if (frameEvents.isNotEmpty()) {
+            audio.handleEvents(frameEvents)
+            frameEvents.clear()
+        }
+        syncMusicState()
         if (
             engine.highScore != persistedProgress.highScore ||
             engine.allTimeBestCombo != persistedProgress.bestCombo
@@ -931,6 +976,7 @@ class NeonBreakerGdxGame(
 
     override fun dispose() {
         persistProgressIfDirty()
+        audio.dispose()
         shapes.dispose()
         batch.dispose()
         font.dispose()

@@ -336,4 +336,87 @@ class NeonBreakerEngineTest {
         assertTrue(engine.isNewBestScore)
         assertTrue(engine.isNewBestCombo)
     }
+
+    @Test
+    fun simulationEmitsAudioEventsAndDrainsCleanly() {
+        val engine = NeonBreakerEngine(Random(42))
+        val events = mutableListOf<NeonBreakerEvent>()
+        engine.startPlay()
+        engine.drainEvents(events)
+        assertTrue(events.isEmpty())
+
+        // 1. Paddle bounce emits PaddleHit
+        val ball = engine.balls.first()
+        ball.x = engine.paddleX + 10f
+        ball.y = NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H * 0.5f + NeonBreakerEngine.BALL_RADIUS + 1f
+        ball.vx = 0f
+        ball.vy = -420f
+        engine.step(0.016f)
+        engine.drainEvents(events)
+        assertTrue("Expected PaddleHit", events.any { it is NeonBreakerEvent.PaddleHit })
+        events.clear()
+
+        // Draining again returns nothing
+        engine.drainEvents(events)
+        assertTrue(events.isEmpty())
+
+        // 2. Armored brick first hit emits ArmoredBrickHit (not BrickBroken)
+        val armored = engine.bricks.first { it.maxHp == 2 }
+        ball.x = armored.rect.centerX
+        ball.y = armored.rect.top + NeonBreakerEngine.BALL_RADIUS + 1f
+        ball.vx = 0f
+        ball.vy = -450f
+        engine.step(0.016f)
+        engine.drainEvents(events)
+        assertTrue("Expected ArmoredBrickHit", events.any { it is NeonBreakerEvent.ArmoredBrickHit })
+        assertFalse("Armored first hit must not break brick", events.any { it is NeonBreakerEvent.BrickBroken })
+        events.clear()
+
+        // 3. Normal brick hit emits BrickHit + BrickBroken
+        val normal = engine.bricks.last { it.maxHp == 1 && !it.multiball }
+        ball.x = normal.rect.centerX
+        ball.y = normal.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 450f
+        repeat(4) { engine.step(0.016f) }
+        engine.drainEvents(events)
+        assertTrue("Expected BrickHit", events.any { it is NeonBreakerEvent.BrickHit })
+        assertTrue("Expected BrickBroken", events.any { it is NeonBreakerEvent.BrickBroken && !it.multiball })
+        events.clear()
+
+        // 4. Multiball brick emits BrickBroken(multiball=true) + MultiballTriggered
+        val multi = engine.bricks.first { it.multiball }
+        val keeper = engine.bricks.first { !it.multiball }
+        engine.bricks.retainAll { it == multi || it == keeper }
+        ball.x = multi.rect.centerX
+        ball.y = multi.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 450f
+        repeat(4) { engine.step(0.016f) }
+        engine.drainEvents(events)
+        assertTrue("Expected BrickBroken(multiball=true)", events.any { it is NeonBreakerEvent.BrickBroken && it.multiball })
+        assertTrue("Expected MultiballTriggered", events.any { it is NeonBreakerEvent.MultiballTriggered })
+        events.clear()
+
+        // 5. Clearing all bricks emits WaveCleared
+        engine.bricks.clear()
+        engine.step(0.016f)
+        engine.drainEvents(events)
+        assertTrue("Expected WaveCleared(2)", events.any { it is NeonBreakerEvent.WaveCleared && it.newWave == 2 })
+        events.clear()
+
+        // 6. Losing lives emits LifeLost and on final life emits GameOver
+        repeat(3) {
+            val active = engine.balls.first()
+            active.docked = false
+            active.x = 270f
+            active.y = NeonBreakerEngine.PLAY_BOTTOM - 30f
+            active.vx = 0f
+            active.vy = -500f
+            engine.step(0.016f)
+        }
+        engine.drainEvents(events)
+        assertEquals(3, events.count { it is NeonBreakerEvent.LifeLost })
+        assertTrue("Expected GameOver on 3rd lost life", events.any { it is NeonBreakerEvent.GameOver })
+    }
 }
