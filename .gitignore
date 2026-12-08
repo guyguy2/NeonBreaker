@@ -1,0 +1,94 @@
+# Built application files
+*.apk
+*.apk.idsig
+*.aar
+*.ap_
+*.aab
+app/release/
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+app/src/main/play/release-notes/
+
+# Gradle / Kotlin caches & build outputs
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# Local configuration file (SDK path, etc.)
+local.properties
+
+# Log & profiling files
+*.log
+*.hprof
+hs_err_pid*
+
+# Android Studio / IntelliJ / VS Code
+*.iml
+/.idea/
+.navigation/
+captures/
+.vscode/
+
+# External native build
+.externalNativeBuild/
+.cxx/
+app/src/main/jniLibs/
+
+# Lint outputs
+lint/intermediates/
+lint/generated/
+lint/outputs/
+lint/tmp/
+lint/reports/
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+fastlane/readme.md
+
+# Keystore, signing & CI secret files
+*.jks
+*.p12
+*.pfx
+*.pk8
+*.crt
+*.cer
+*.keystore
+*.pem
+*.key
+keystore.properties
+signing.properties
+play-key.json
+*service-account*.json
+google-services.json
+.env
+.env.*
+.secure_files/
+
+# AI assistant local state
+.claude/
+.gemini/
+.cursor/
+.codex/
+.antigravity*
+.aider*
+
+# OS & editor temp files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.orig
+*~
