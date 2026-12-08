@@ -2,8 +2,15 @@ package com.happypuppy.neonbreaker
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 class NeonBreakerEngineTest {
@@ -445,5 +452,731 @@ class NeonBreakerEngineTest {
         engine.drainEvents(events)
         assertEquals(3, events.count { it is NeonBreakerEvent.LifeLost })
         assertTrue("Expected GameOver on 3rd lost life", events.any { it is NeonBreakerEvent.GameOver })
+    }
+
+    @Test
+    fun seededEnginesProduceIdenticalInitialAndSteppedState() {
+        val engineA = NeonBreakerEngine(Random(1337))
+        val engineB = NeonBreakerEngine(Random(1337))
+
+        assertEquals(engineA.stars, engineB.stars)
+        assertEquals(engineA.bricks, engineB.bricks)
+
+        engineA.startPlay()
+        engineB.startPlay()
+
+        assertEquals(engineA.balls.first().vx, engineB.balls.first().vx, 0.0001f)
+        assertEquals(engineA.balls.first().vy, engineB.balls.first().vy, 0.0001f)
+
+        // Drive identical paddle inputs and force a brick break so spark RNG is exercised too.
+        val targetA = engineA.bricks.last()
+        val targetB = engineB.bricks.last()
+        engineA.balls.first().apply {
+            x = targetA.rect.centerX
+            y = targetA.rect.y - NeonBreakerEngine.BALL_RADIUS - 2f
+            vx = 45f
+            vy = 480f
+        }
+        engineB.balls.first().apply {
+            x = targetB.rect.centerX
+            y = targetB.rect.y - NeonBreakerEngine.BALL_RADIUS - 2f
+            vx = 45f
+            vy = 480f
+        }
+
+        for (frame in 0 until 60) {
+            val targetX = if (frame < 30) 160f else 390f
+            engineA.setPaddleTarget(targetX)
+            engineB.setPaddleTarget(targetX)
+            engineA.step(0.016f)
+            engineB.step(0.016f)
+        }
+
+        assertEquals(engineA.elapsed, engineB.elapsed, 0.0001f)
+        assertEquals(engineA.score, engineB.score)
+        assertEquals(engineA.combo, engineB.combo)
+        assertEquals(engineA.wave, engineB.wave)
+        assertEquals(engineA.lives, engineB.lives)
+        assertEquals(engineA.paddleX, engineB.paddleX, 0.0001f)
+        assertEquals(engineA.bricks, engineB.bricks)
+        assertEquals(engineA.balls, engineB.balls)
+        assertEquals(engineA.particles, engineB.particles)
+        assertTrue("Expected score > 0 during seeded run", engineA.score > 0)
+        assertTrue("Expected particles during seeded run", engineA.particles.isNotEmpty())
+    }
+
+    @Test
+    fun losingOneLifeResetsComboSpawnsDockedBallAndRelaunches() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        // Build combo = 2 before losing a life
+        hitBrickFromBelow(engine, engine.bricks.last())
+        hitBrickFromBelow(engine, engine.bricks.last())
+        assertEquals(2, engine.combo)
+        assertEquals(2, engine.bestCombo)
+
+        // Move paddle off-center so we verify the docked ball spawns at current paddleX
+        engine.setPaddleTarget(190f)
+        repeat(20) { engine.step(0.016f) }
+
+        dropBallBelowBottom(engine.balls.first())
+        engine.step(0.016f)
+
+        assertEquals(GameState.PLAYING, engine.state)
+        assertEquals(2, engine.lives)
+        assertEquals(0, engine.combo)
+        assertEquals(2, engine.bestCombo)
+        assertEquals(1, engine.balls.size)
+        val dockedBall = engine.balls.first()
+        assertTrue(dockedBall.docked)
+        assertEquals(engine.paddleX, dockedBall.x, 0.0001f)
+        assertEquals(
+            NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H * 0.5f + NeonBreakerEngine.BALL_RADIUS + 2f,
+            dockedBall.y,
+            0.0001f
+        )
+
+        assertTrue(engine.launchDockedBalls())
+        assertFalse(engine.balls.first().docked)
+        assertTrue(engine.balls.first().vy > 0f)
+        assertFalse(engine.launchDockedBalls())
+    }
+
+    @Test
+    fun multiballDropsDoNotLoseLifeUntilFinalBallExits() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        val multiballBrick = engine.bricks.first { it.multiball }
+        val keeper = engine.bricks.first { !it.multiball }
+        engine.bricks.retainAll { it == multiballBrick || it == keeper }
+
+        hitBrickFromBelow(engine, multiballBrick)
+        assertEquals(3, engine.balls.size)
+        assertEquals(3, engine.lives)
+        assertEquals(1, engine.combo)
+
+        // Keep balls 1 and 2 safely mid-field while dropping ball 0
+        for (i in 1 until engine.balls.size) {
+            engine.balls[i].x = 220f + i * 30f
+            engine.balls[i].y = 400f
+            engine.balls[i].vx = 0f
+            engine.balls[i].vy = 100f
+        }
+        dropBallBelowBottom(engine.balls[0])
+        engine.step(0.016f)
+
+        assertEquals(2, engine.balls.size)
+        assertEquals(3, engine.lives)
+        assertEquals(GameState.PLAYING, engine.state)
+
+        // Drop a second ball: still 1 ball left, still 3 lives
+        engine.balls[1].x = 270f
+        engine.balls[1].y = 400f
+        engine.balls[1].vx = 0f
+        engine.balls[1].vy = 100f
+        dropBallBelowBottom(engine.balls[0])
+        engine.step(0.016f)
+
+        assertEquals(1, engine.balls.size)
+        assertEquals(3, engine.lives)
+        assertEquals(GameState.PLAYING, engine.state)
+
+        // Drop the final remaining ball: now lose 1 life and spawn a docked ball
+        dropBallBelowBottom(engine.balls[0])
+        engine.step(0.016f)
+
+        assertEquals(2, engine.lives)
+        assertEquals(0, engine.combo)
+        assertEquals(GameState.PLAYING, engine.state)
+        assertEquals(1, engine.balls.size)
+        assertTrue(engine.balls.first().docked)
+    }
+
+    @Test
+    fun startPlayAfterGameOverStartsFreshRunWhilePreservingHighScore() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        hitBrickFromBelow(engine, engine.bricks.last())
+        hitBrickFromBelow(engine, engine.bricks.last())
+        assertEquals(300, engine.score)
+        assertEquals(300, engine.highScore)
+        assertEquals(2, engine.bestCombo)
+
+        repeat(3) {
+            val active = engine.balls.first()
+            active.docked = false
+            dropBallBelowBottom(active)
+            engine.step(0.016f)
+        }
+        assertEquals(GameState.GAME_OVER, engine.state)
+        assertEquals(0, engine.lives)
+
+        engine.startPlay()
+        assertEquals(GameState.PLAYING, engine.state)
+        assertEquals(3, engine.lives)
+        assertEquals(1, engine.wave)
+        assertEquals(0, engine.score)
+        assertEquals(0, engine.combo)
+        assertEquals(0, engine.bestCombo)
+        assertEquals(35, engine.bricks.size)
+        assertEquals(1, engine.balls.size)
+        assertFalse(engine.balls.first().docked)
+        assertEquals(300, engine.highScore)
+        assertEquals(300, engine.runStartHighScore)
+        assertEquals(2, engine.allTimeBestCombo)
+    }
+
+    @Test
+    fun waveOneLayoutHasExpectedArmoredAndMultiballBricks() {
+        val engine = NeonBreakerEngine(Random(42))
+        assertEquals(35, engine.bricks.size)
+
+        // Row 0 (indices 0..6): 7 armored 2-HP bricks
+        val row0 = engine.bricks.subList(0, 7)
+        assertTrue(row0.all { it.hp == 2 && it.maxHp == 2 && !it.multiball })
+        assertTrue(row0.all { it.colorRgb == NeonBreakerEngine.ROW_COLORS[0] })
+
+        // Rows 1..4 (indices 7..34): 28 single-HP bricks
+        val lowerRows = engine.bricks.subList(7, 35)
+        assertEquals(28, lowerRows.size)
+        assertTrue(lowerRows.all { it.hp == 1 && it.maxHp == 1 })
+
+        // Exactly 2 multiball bricks at r == 2, c in {1, 5} (indices 15 and 19)
+        val multiballIndices = engine.bricks.indices.filter { engine.bricks[it].multiball }
+        assertEquals(listOf(2 * 7 + 1, 2 * 7 + 5), multiballIndices)
+        for (idx in multiballIndices) {
+            assertEquals(0xFDE047, engine.bricks[idx].colorRgb)
+        }
+    }
+
+    @Test
+    fun armoredBrickTakesTwoHitsAwardsFlatFortyOnFirstAndMultipliedHundredOnBreak() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        // Build combo = 2 first so we verify armored first hit is NOT multiplied by combo.
+        hitBrickFromBelow(engine, engine.bricks.last())
+        hitBrickFromBelow(engine, engine.bricks.last())
+        assertEquals(2, engine.combo)
+        assertEquals(300, engine.score)
+
+        val armored = engine.bricks.first { it.maxHp == 2 }
+        val bricksBefore = engine.bricks.size
+        val dt = 0.016f
+        val ball = engine.balls.first()
+        ball.x = armored.rect.centerX
+        ball.y = armored.rect.top + NeonBreakerEngine.BALL_RADIUS + 2f
+        ball.vx = 0f
+        ball.vy = -450f
+
+        engine.step(dt)
+
+        assertEquals("Armored brick must remain after first hit", bricksBefore, engine.bricks.size)
+        assertTrue(engine.bricks.contains(armored))
+        assertEquals(1, armored.hp)
+        assertEquals(3, engine.combo)
+        assertEquals("First armored hit must award flat +40", 340, engine.score)
+        // updateBalls sets hitFlash = 1f, then updateEffects decays by dt * 5f in the same step.
+        assertEquals(1f - dt * 5f, armored.hitFlash, 0.0001f)
+
+        // Also confirm hitFlash is set to exactly 1f when zero decay elapses on the impact frame.
+        val secondArmored = engine.bricks.first { it.maxHp == 2 && it !== armored }
+        ball.x = secondArmored.rect.centerX
+        ball.y = secondArmored.rect.top + NeonBreakerEngine.BALL_RADIUS - 0.5f
+        ball.vx = 0f
+        ball.vy = -450f
+        engine.step(0f)
+        assertEquals(1, secondArmored.hp)
+        assertEquals(1f, secondArmored.hitFlash, 0.0001f)
+        assertEquals(4, engine.combo)
+        assertEquals(380, engine.score)
+
+        // Second hit on the first damaged armored brick breaks it and awards 100 * min(combo, 6)
+        ball.x = armored.rect.centerX
+        ball.y = armored.rect.top + NeonBreakerEngine.BALL_RADIUS + 2f
+        ball.vx = 0f
+        ball.vy = -450f
+        engine.step(dt)
+
+        assertFalse("Damaged armored brick must be removed on second hit", engine.bricks.contains(armored))
+        assertEquals(bricksBefore - 1, engine.bricks.size)
+        assertEquals(5, engine.combo)
+        assertEquals(380 + 100 * 5, engine.score)
+    }
+
+    @Test
+    fun clearingLastBrickAdvancesWavesAwardsBonusSpawnsWaveTwoArmorAndIncreasesSpeed() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        // Keep a single normal brick in Wave 1 and break it to trigger Wave 2.
+        val lastWave1Brick = engine.bricks.last { it.maxHp == 1 && !it.multiball }
+        engine.bricks.retainAll { it == lastWave1Brick }
+        hitBrickFromBelow(engine, lastWave1Brick)
+
+        assertEquals(2, engine.wave)
+        assertEquals(100 + 500, engine.score)
+        assertEquals("WAVE 2", engine.waveBannerText)
+        assertEquals(1.4f, engine.waveBannerTimer, 0.0001f)
+        assertEquals(35, engine.bricks.size)
+
+        // Wave 2 has 11 armored bricks: all 7 in row 0 + 4 in even columns of row 1
+        val armoredIndices = engine.bricks.indices.filter { engine.bricks[it].hp == 2 && engine.bricks[it].maxHp == 2 }
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 13), armoredIndices)
+        assertEquals(24, engine.bricks.count { it.hp == 1 && it.maxHp == 1 })
+        assertEquals(1, engine.balls.size)
+        val wave2Ball = engine.balls.first()
+        assertFalse(wave2Ball.docked)
+        assertEquals(NeonBreakerEngine.BASE_BALL_SPEED + 35f, ballSpeed(wave2Ball), 0.05f)
+
+        // Clear Wave 2 to advance to Wave 3
+        val scoreBeforeWave3 = engine.score
+        val comboBeforeWave3 = engine.combo
+        val lastWave2Brick = engine.bricks.last { it.maxHp == 1 && !it.multiball }
+        engine.bricks.retainAll { it == lastWave2Brick }
+        hitBrickFromBelow(engine, lastWave2Brick)
+
+        assertEquals(3, engine.wave)
+        val expectedBrickPts = 100 * minOf(comboBeforeWave3 + 1, 6)
+        assertEquals(scoreBeforeWave3 + expectedBrickPts + 500, engine.score)
+        assertEquals("WAVE 3", engine.waveBannerText)
+        assertEquals(1.4f, engine.waveBannerTimer, 0.0001f)
+        assertEquals(35, engine.bricks.size)
+        assertEquals(11, engine.bricks.count { it.hp == 2 && it.maxHp == 2 })
+        assertEquals(NeonBreakerEngine.BASE_BALL_SPEED + 70f, ballSpeed(engine.balls.first()), 0.05f)
+    }
+
+    @Test
+    fun comboMultiplierCapsAtSixForNormalAndMultiballAndResetsOnPaddleOrMiss() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        // Break 7 consecutive normal 1-HP bricks from the bottom row without touching the paddle
+        val normalBricks = engine.bricks.filter { it.maxHp == 1 && !it.multiball }.takeLast(7)
+        val expectedDeltas = listOf(100, 200, 300, 400, 500, 600, 600)
+        var expectedTotal = 0
+        for ((index, brick) in normalBricks.withIndex()) {
+            val before = engine.score
+            hitBrickFromBelow(engine, brick)
+            val delta = engine.score - before
+            expectedTotal += expectedDeltas[index]
+            assertEquals("Wrong delta on combo hit ${index + 1}", expectedDeltas[index], delta)
+            assertEquals(expectedTotal, engine.score)
+            assertEquals(index + 1, engine.combo)
+        }
+        assertEquals(2700, engine.score)
+        assertEquals(7, engine.combo)
+        assertEquals(7, engine.bestCombo)
+
+        // Hit 8: multiball brick at combo >= 6 awards 150 * 6 = 900 (capped at x6)
+        val multiballBrick = engine.bricks.first { it.multiball }
+        // Clear any bricks directly below the multiball brick so approach from below is unobstructed
+        engine.bricks.removeAll { it !== multiballBrick && it.rect.y < multiballBrick.rect.y }
+        val scoreBeforeMultiball = engine.score
+        hitBrickFromBelow(engine, multiballBrick)
+        assertEquals(900, engine.score - scoreBeforeMultiball)
+        assertEquals(8, engine.combo)
+        assertEquals(8, engine.bestCombo)
+
+        // Keep a single ball and bounce it off the paddle: combo resets to 0, bestCombo preserved
+        engine.balls.subList(1, engine.balls.size).clear()
+        val ball = engine.balls.first()
+        ball.x = engine.paddleX
+        ball.y = NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H * 0.5f + NeonBreakerEngine.BALL_RADIUS + 2f
+        ball.vx = 0f
+        ball.vy = -450f
+        engine.step(0.016f)
+        assertEquals(0, engine.combo)
+        assertEquals(8, engine.bestCombo)
+
+        // Rebuild combo = 2 from bottom-most remaining normal bricks, then miss below bottom
+        val moreBricks = engine.bricks.filter { it.maxHp == 1 && !it.multiball }.takeLast(2)
+        for (brick in moreBricks) {
+            hitBrickFromBelow(engine, brick)
+        }
+        assertEquals(2, engine.combo)
+
+        dropBallBelowBottom(engine.balls.first())
+        engine.step(0.016f)
+        assertEquals(0, engine.combo)
+        assertEquals(8, engine.bestCombo)
+    }
+
+    @Test
+    fun multiballBrickSpawnsSymmetricGoldBallsWithPopupAndGoldRing() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        val multiballBrick = engine.bricks.first { it.multiball }
+        val keeper = engine.bricks.first { !it.multiball }
+        engine.bricks.retainAll { it == multiballBrick || it == keeper }
+
+        val triggerBall = engine.balls.first()
+        triggerBall.x = multiballBrick.rect.centerX
+        triggerBall.y = multiballBrick.rect.y - NeonBreakerEngine.BALL_RADIUS - 2f
+        triggerBall.vx = 180f
+        triggerBall.vy = 420f
+        val expectedSpeed = ballSpeed(triggerBall)
+
+        // Single step impacts the multiball brick and appends the 2 spawned balls at brick center
+        engine.step(0.016f)
+
+        assertEquals(150, engine.score)
+        assertEquals(3, engine.balls.size)
+
+        val extraLeft = engine.balls[1]
+        val extraRight = engine.balls[2]
+        val angleRad = 28f * (PI.toFloat() / 180f)
+        val expectedVx = sin(angleRad) * expectedSpeed
+        val expectedVy = cos(angleRad) * expectedSpeed
+
+        for (spawned in listOf(extraLeft, extraRight)) {
+            assertFalse(spawned.docked)
+            assertEquals(0xFDE047, spawned.colorRgb)
+            assertEquals(multiballBrick.rect.centerX, spawned.x, 0.0001f)
+            assertEquals(multiballBrick.rect.centerY, spawned.y, 0.0001f)
+            assertTrue(spawned.vy > 0f)
+            assertEquals(expectedSpeed, ballSpeed(spawned), 0.05f)
+        }
+
+        assertEquals(-expectedVx, extraLeft.vx, 0.05f)
+        assertEquals(expectedVx, extraRight.vx, 0.05f)
+        assertEquals(-extraRight.vx, extraLeft.vx, 0.0001f)
+        assertEquals(expectedVy, extraLeft.vy, 0.05f)
+        assertEquals(expectedVy, extraRight.vy, 0.05f)
+
+        val popup = engine.popups.firstOrNull { it.text == "MULTI-BALL!" }
+        assertNotNull("Expected MULTI-BALL! popup", popup)
+        assertEquals(0xFDE047, popup!!.colorRgb)
+
+        val ring = engine.rings.firstOrNull { it.colorRgb == 0xFDE047 }
+        assertNotNull("Expected gold ring on multiball trigger", ring)
+        assertEquals(multiballBrick.rect.centerX, ring!!.x, 0.0001f)
+        assertEquals(multiballBrick.rect.centerY, ring.y, 0.0001f)
+    }
+
+    @Test
+    fun pauseAndResumeEdgeCasesAcrossAllStatesAndFrozenPaddle() {
+        val engine = NeonBreakerEngine(Random(42))
+
+        // READY: togglePause and resumeFromPause are no-ops
+        engine.togglePause()
+        assertEquals(GameState.READY, engine.state)
+        assertFalse(engine.resumeFromPause())
+        assertEquals(GameState.READY, engine.state)
+
+        // PLAYING: resumeFromPause is a no-op; togglePause transitions to PAUSED
+        engine.startPlay()
+        assertFalse(engine.resumeFromPause())
+        assertEquals(GameState.PLAYING, engine.state)
+
+        val paddleBeforePause = engine.paddleX
+        engine.togglePause()
+        assertEquals(GameState.PAUSED, engine.state)
+
+        // While PAUSED, changing paddle target and stepping does not move paddleX
+        engine.setPaddleTarget(110f)
+        repeat(30) { engine.step(0.016f) }
+        assertEquals(paddleBeforePause, engine.paddleX, 0.0001f)
+
+        // togglePause resumes PLAYING
+        engine.togglePause()
+        assertEquals(GameState.PLAYING, engine.state)
+
+        // Reach GAME_OVER and verify togglePause, pauseIfPlaying, and resumeFromPause are no-ops
+        repeat(3) {
+            val active = engine.balls.first()
+            active.docked = false
+            dropBallBelowBottom(active)
+            engine.step(0.016f)
+        }
+        assertEquals(GameState.GAME_OVER, engine.state)
+
+        engine.togglePause()
+        assertEquals(GameState.GAME_OVER, engine.state)
+        assertFalse(engine.pauseIfPlaying())
+        assertEquals(GameState.GAME_OVER, engine.state)
+        assertFalse(engine.resumeFromPause())
+        assertEquals(GameState.GAME_OVER, engine.state)
+    }
+
+    @Test
+    fun paddleTargetClampsToPlayfieldAndConvergesInReadyAndPlaying() {
+        val minPaddleX = NeonBreakerEngine.PLAY_LEFT + NeonBreakerEngine.PADDLE_W * 0.5f
+        val maxPaddleX = NeonBreakerEngine.PLAY_RIGHT - NeonBreakerEngine.PADDLE_W * 0.5f
+        assertEquals(78f, minPaddleX, 0.0001f)
+        assertEquals(462f, maxPaddleX, 0.0001f)
+
+        val engine = NeonBreakerEngine(Random(42))
+
+        engine.setPaddleTarget(-1000f)
+        assertEquals(minPaddleX, engine.paddleTargetX, 0.0001f)
+        engine.setPaddleTarget(0f)
+        assertEquals(minPaddleX, engine.paddleTargetX, 0.0001f)
+        engine.setPaddleTarget(77.9f)
+        assertEquals(minPaddleX, engine.paddleTargetX, 0.0001f)
+        engine.setPaddleTarget(250f)
+        assertEquals(250f, engine.paddleTargetX, 0.0001f)
+        engine.setPaddleTarget(462.1f)
+        assertEquals(maxPaddleX, engine.paddleTargetX, 0.0001f)
+        engine.setPaddleTarget(NeonBreakerEngine.WORLD_W)
+        assertEquals(maxPaddleX, engine.paddleTargetX, 0.0001f)
+        engine.setPaddleTarget(9999f)
+        assertEquals(maxPaddleX, engine.paddleTargetX, 0.0001f)
+
+        // READY: paddleX converges toward paddleTargetX and keeps docked ball aligned
+        engine.setPaddleTarget(-500f)
+        repeat(40) {
+            engine.step(0.016f)
+            assertTrue(engine.paddleX in minPaddleX..maxPaddleX)
+            assertEquals(engine.paddleX, engine.balls.first().x, 0.0001f)
+        }
+        assertEquals(minPaddleX, engine.paddleX, 0.5f)
+
+        // PLAYING: paddleX converges to both clamped extremes without exceeding bounds
+        engine.startPlay()
+        engine.setPaddleTarget(5000f)
+        repeat(40) {
+            // Keep ball high so life does not end during paddle convergence check
+            engine.balls.first().y = 400f
+            engine.balls.first().vy = 0f
+            engine.balls.first().vx = 0f
+            engine.step(0.016f)
+            assertTrue(engine.paddleX in minPaddleX..maxPaddleX)
+        }
+        assertEquals(maxPaddleX, engine.paddleX, 0.5f)
+
+        engine.setPaddleTarget(-5000f)
+        repeat(40) {
+            engine.balls.first().y = 400f
+            engine.balls.first().vy = 0f
+            engine.balls.first().vx = 0f
+            engine.step(0.016f)
+            assertTrue(engine.paddleX in minPaddleX..maxPaddleX)
+        }
+        assertEquals(minPaddleX, engine.paddleX, 0.5f)
+    }
+
+    @Test
+    fun ballLaunchAnglesAndSpeedsStayWithinBoundsAcrossSeeds() {
+        val maxAngleRad = 28f * (PI.toFloat() / 180f)
+        for (seed in 0 until 50) {
+            val engine = NeonBreakerEngine(Random(seed))
+            engine.startPlay()
+
+            val wave1Ball = engine.balls.first()
+            assertLaunchVelocityValid(wave1Ball, NeonBreakerEngine.BASE_BALL_SPEED, maxAngleRad, seed, wave = 1)
+
+            // Advance to wave 2 and verify increased wave speed and same angle bounds
+            engine.bricks.clear()
+            engine.step(0.016f)
+            val wave2Ball = engine.balls.first()
+            assertLaunchVelocityValid(
+                wave2Ball,
+                NeonBreakerEngine.BASE_BALL_SPEED + 35f,
+                maxAngleRad,
+                seed,
+                wave = 2
+            )
+        }
+    }
+
+    @Test
+    fun paddleBouncePreservesSpeedAndRespectsMaxBounceAngle() {
+        val maxBounceRad = 62f * (PI.toFloat() / 180f)
+        val incomingVx = 120f
+        val incomingVy = -500f
+        val expectedSpeed = sqrt(incomingVx * incomingVx + incomingVy * incomingVy)
+
+        val offsets = listOf(
+            0f,
+            -NeonBreakerEngine.PADDLE_W * 0.5f,
+            NeonBreakerEngine.PADDLE_W * 0.5f
+        )
+
+        for (offset in offsets) {
+            val engine = NeonBreakerEngine(Random(42))
+            engine.startPlay()
+            val ball = engine.balls.first()
+            ball.x = engine.paddleX + offset
+            ball.y = NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H * 0.5f + NeonBreakerEngine.BALL_RADIUS + 2f
+            ball.vx = incomingVx
+            ball.vy = incomingVy
+
+            // Position directly above target contact point accounting for one-frame horizontal travel
+            ball.x -= incomingVx * 0.016f
+            engine.step(0.016f)
+
+            assertEquals("Speed must be preserved on paddle bounce", expectedSpeed, ballSpeed(ball), 0.05f)
+            assertTrue("Ball must rebound upward", ball.vy > 0f)
+            assertTrue(
+                "Vertical speed must respect 62 deg cap",
+                ball.vy >= cos(maxBounceRad) * expectedSpeed - 0.05f
+            )
+            val bounceAngle = atan2(ball.vx, ball.vy)
+            assertTrue("Bounce angle $bounceAngle out of [-62, +62] deg", abs(bounceAngle) <= maxBounceRad + 0.005f)
+
+            when {
+                offset == 0f -> {
+                    assertEquals(0f, ball.vx, 0.1f)
+                    assertEquals(expectedSpeed, ball.vy, 0.1f)
+                }
+                offset < 0f -> {
+                    assertTrue("Left edge hit must rebound left", ball.vx < 0f)
+                    assertEquals(-maxBounceRad, bounceAngle, 0.01f)
+                }
+                else -> {
+                    assertTrue("Right edge hit must rebound right", ball.vx > 0f)
+                    assertEquals(maxBounceRad, bounceAngle, 0.01f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun wallBouncesPreserveSpeedAndClampBallInsidePlayfield() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+        // Keep one brick far away so wall tests never trigger brick collision or wave clear
+        val keeper = engine.bricks.first()
+        engine.bricks.retainAll { it == keeper }
+
+        val ball = engine.balls.first()
+
+        // Left wall bounce
+        ball.x = NeonBreakerEngine.PLAY_LEFT + NeonBreakerEngine.BALL_RADIUS + 1f
+        ball.y = 400f
+        ball.vx = -420f
+        ball.vy = 220f
+        val leftSpeed = ballSpeed(ball)
+        engine.step(0.016f)
+        assertEquals(NeonBreakerEngine.PLAY_LEFT + NeonBreakerEngine.BALL_RADIUS, ball.x, 0.0001f)
+        assertTrue(ball.vx > 0f)
+        assertEquals(leftSpeed, ballSpeed(ball), 0.05f)
+
+        // Right wall bounce
+        ball.x = NeonBreakerEngine.PLAY_RIGHT - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.y = 400f
+        ball.vx = 420f
+        ball.vy = 220f
+        val rightSpeed = ballSpeed(ball)
+        engine.step(0.016f)
+        assertEquals(NeonBreakerEngine.PLAY_RIGHT - NeonBreakerEngine.BALL_RADIUS, ball.x, 0.0001f)
+        assertTrue(ball.vx < 0f)
+        assertEquals(rightSpeed, ballSpeed(ball), 0.05f)
+
+        // Top wall bounce
+        ball.x = 270f
+        ball.y = NeonBreakerEngine.PLAY_TOP - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 200f
+        ball.vy = 420f
+        val topSpeed = ballSpeed(ball)
+        engine.step(0.016f)
+        assertEquals(NeonBreakerEngine.PLAY_TOP - NeonBreakerEngine.BALL_RADIUS, ball.y, 0.0001f)
+        assertTrue(ball.vy < 0f)
+        assertEquals(topSpeed, ballSpeed(ball), 0.05f)
+    }
+
+    @Test
+    fun brickCollisionEnforcesVerticalSpeedFloorForShallowHits() {
+        // Shallow upward vy (+40f) hitting the side of an isolated brick is lifted to +150f
+        val upwardEngine = NeonBreakerEngine(Random(42))
+        upwardEngine.startPlay()
+        val upwardTarget = upwardEngine.bricks.last()
+        val upwardKeeper = upwardEngine.bricks.first()
+        upwardEngine.bricks.retainAll { it == upwardTarget || it == upwardKeeper }
+        val upwardBall = upwardEngine.balls.first()
+        upwardBall.x = upwardTarget.rect.x - NeonBreakerEngine.BALL_RADIUS - 2f
+        upwardBall.y = upwardTarget.rect.centerY
+        upwardBall.vx = 480f
+        upwardBall.vy = 40f
+
+        upwardEngine.step(0.016f)
+        assertTrue("Expected vy >= 150f after shallow upward side hit", upwardBall.vy >= 150f - 0.001f)
+        assertEquals(150f, upwardBall.vy, 0.001f)
+
+        // Shallow downward vy (-40f) hitting the side of an isolated brick is lifted to -150f
+        val downwardEngine = NeonBreakerEngine(Random(42))
+        downwardEngine.startPlay()
+        val downwardTarget = downwardEngine.bricks.last()
+        val downwardKeeper = downwardEngine.bricks.first()
+        downwardEngine.bricks.retainAll { it == downwardTarget || it == downwardKeeper }
+        val downwardBall = downwardEngine.balls.first()
+        downwardBall.x = downwardTarget.rect.x - NeonBreakerEngine.BALL_RADIUS - 2f
+        downwardBall.y = downwardTarget.rect.centerY
+        downwardBall.vx = 480f
+        downwardBall.vy = -40f
+
+        downwardEngine.step(0.016f)
+        assertTrue("Expected |vy| >= 150f after shallow downward side hit", abs(downwardBall.vy) >= 150f - 0.001f)
+        assertEquals(-150f, downwardBall.vy, 0.001f)
+    }
+
+    @Test
+    fun stepClampsNegativeAndOversizedDeltaTime() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+        val keeper = engine.bricks.first()
+        engine.bricks.retainAll { it == keeper }
+
+        val ball = engine.balls.first()
+        ball.x = 270f
+        ball.y = 350f
+        ball.vx = 200f
+        ball.vy = 300f
+
+        val elapsedBefore = engine.elapsed
+        engine.step(-0.5f)
+        assertEquals(elapsedBefore, engine.elapsed, 0.0001f)
+        assertEquals(270f, ball.x, 0.0001f)
+        assertEquals(350f, ball.y, 0.0001f)
+
+        engine.step(5.0f)
+        assertEquals(elapsedBefore + 0.033f, engine.elapsed, 0.0001f)
+        assertEquals(270f + 200f * 0.033f, ball.x, 0.001f)
+        assertEquals(350f + 300f * 0.033f, ball.y, 0.001f)
+    }
+
+    private fun hitBrickFromBelow(engine: NeonBreakerEngine, target: BrickEntity) {
+        val ball = engine.balls.first()
+        ball.x = target.rect.centerX
+        ball.y = target.rect.y - NeonBreakerEngine.BALL_RADIUS - 2f
+        ball.vx = 0f
+        ball.vy = 450f
+        engine.step(0.016f)
+    }
+
+    private fun dropBallBelowBottom(ball: BallEntity) {
+        ball.x = 270f
+        ball.y = NeonBreakerEngine.PLAY_BOTTOM - 30f
+        ball.vx = 0f
+        ball.vy = -500f
+    }
+
+    private fun ballSpeed(ball: BallEntity): Float {
+        return sqrt(ball.vx * ball.vx + ball.vy * ball.vy)
+    }
+
+    private fun assertLaunchVelocityValid(
+        ball: BallEntity,
+        expectedSpeed: Float,
+        maxAngleRad: Float,
+        seed: Int,
+        wave: Int
+    ) {
+        assertEquals("Seed $seed wave $wave speed mismatch", expectedSpeed, ballSpeed(ball), 0.05f)
+        assertTrue("Seed $seed wave $wave must launch upward", ball.vy > 0f)
+        val angle = atan2(ball.vx, ball.vy)
+        assertTrue(
+            "Seed $seed wave $wave launch angle |$angle| below minimum 0.14 rad",
+            abs(angle) >= 0.14f - 0.0001f
+        )
+        assertTrue(
+            "Seed $seed wave $wave launch angle |$angle| exceeds 28 deg",
+            abs(angle) <= maxAngleRad + 0.0001f
+        )
     }
 }
