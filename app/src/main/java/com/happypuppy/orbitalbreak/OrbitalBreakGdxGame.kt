@@ -17,16 +17,27 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-class OrbitalBreakGdxGame : ApplicationAdapter() {
+class OrbitalBreakGdxGame(
+    private val isReducedMotion: () -> Boolean = { false },
+    private val onFirstFrameRendered: () -> Unit = {},
+) : ApplicationAdapter() {
     private lateinit var camera: OrthographicCamera
     private lateinit var viewport: FitViewport
     private lateinit var shapes: ShapeRenderer
     private lateinit var batch: SpriteBatch
     private lateinit var font: BitmapFont
     private lateinit var layout: GlyphLayout
+    private lateinit var happyPuppyLogo: Texture
 
     private val engine = OrbitalBreakEngine()
+    private val splash = StartupSplashController()
     private val touchPoint = Vector2()
+    private var firstFrameNotified = false
+
+    // Scratch colors reused across startup intro frames (allocation-free render loop)
+    private val introSubtitleColor = Color(0.580f, 0.639f, 0.722f, 1f)
+    private val introTitleColor = Color(0.133f, 0.827f, 0.933f, 1f)
+    private val introHintColor = Color(0.973f, 0.980f, 0.988f, 1f)
 
     // Interactive HUD & overlay hit rects in Y-up world coords (540 x 960)
     private val pauseBtnRect = RectF(428f, 854f, 96f, 48f)
@@ -43,9 +54,16 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
             region.texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         }
         layout = GlyphLayout()
+        happyPuppyLogo = Texture(Gdx.files.internal("images/happy_puppy_logo.png")).apply {
+            setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+        }
 
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (splash.isActive) {
+                    splash.skip()
+                    return true
+                }
                 viewport.unproject(touchPoint.set(screenX.toFloat(), screenY.toFloat()))
                 val x = touchPoint.x
                 val y = touchPoint.y
@@ -85,6 +103,7 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
             }
 
             override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+                if (splash.isActive) return true
                 if (engine.state != GameState.PLAYING && engine.state != GameState.READY) return false
                 viewport.unproject(touchPoint.set(screenX.toFloat(), screenY.toFloat()))
                 if (touchPoint.y <= OrbitalBreakEngine.PLAY_TOP + 20f) {
@@ -100,7 +119,11 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
     }
 
     override fun render() {
-        engine.step(Gdx.graphics.deltaTime)
+        val rawDt = Gdx.graphics.deltaTime
+        if (splash.isActive) {
+            splash.step(rawDt, isReducedMotion())
+        }
+        engine.step(rawDt)
 
         val sx = if (engine.shakeIntensity > 0f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
         val sy = if (engine.shakeIntensity > 0f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
@@ -128,6 +151,14 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
         drawHud()
         if (engine.state != GameState.PLAYING) {
             drawOverlay()
+        }
+        if (splash.isActive) {
+            drawStartupIntro()
+        }
+
+        if (!firstFrameNotified) {
+            firstFrameNotified = true
+            onFirstFrameRendered()
         }
     }
 
@@ -318,6 +349,43 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
         batch.end()
     }
 
+    private fun drawStartupIntro() {
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        shapes.setColor(0.043f, 0.063f, 0.125f, splash.backdropAlpha)
+        shapes.rect(0f, 0f, OrbitalBreakEngine.WORLD_W, OrbitalBreakEngine.WORLD_H)
+        shapes.end()
+
+        val ca = splash.contentAlpha
+        if (ca <= 0.01f) return
+
+        val cx = OrbitalBreakEngine.WORLD_W * 0.5f
+        batch.begin()
+        val lw = 240f * splash.contentScale
+        val lh = lw * (happyPuppyLogo.height.toFloat() / happyPuppyLogo.width.coerceAtLeast(1))
+        batch.setColor(1f, 1f, 1f, ca)
+        batch.draw(happyPuppyLogo, cx - lw * 0.5f, 595f - lh * 0.5f, lw, lh)
+        batch.setColor(1f, 1f, 1f, 1f)
+
+        introSubtitleColor.a = ca
+        introTitleColor.a = ca
+        introHintColor.a = ca
+        drawCenteredText("HAPPY PUPPY APPS PRESENTS", cx, 468f, 1.25f, introSubtitleColor)
+        drawCenteredText("ORBITAL BREAK", cx, 412f, 2.2f, introTitleColor)
+        drawCenteredText("TAP TO SKIP", cx, 270f, 1.1f, introHintColor)
+        batch.end()
+
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        setHexColor(0x1C2947, ca)
+        shapes.rect(140f, 336f, 260f, 8f)
+        setHexColor(0x22D3EE, ca)
+        shapes.rect(140f, 336f, 260f * splash.progress, 8f)
+        shapes.end()
+    }
+
     private fun drawCenteredText(text: String, cx: Float, cy: Float, scale: Float, color: Color) {
         font.data.setScale(scale)
         font.color = color
@@ -345,5 +413,6 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
         shapes.dispose()
         batch.dispose()
         font.dispose()
+        happyPuppyLogo.dispose()
     }
 }
