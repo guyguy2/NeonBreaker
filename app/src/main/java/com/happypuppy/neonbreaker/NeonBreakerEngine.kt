@@ -74,7 +74,10 @@ data class StarEntity(val x: Float, val y: Float, val r: Float, val phase: Float
  * Pure Kotlin game simulation (Y-up coordinate system: 540x960, bottom = 0, top = 960).
  * Zero Android or OpenGL dependencies so JVM unit tests run in milliseconds.
  */
-class NeonBreakerEngine(private val rng: Random = Random.Default) {
+class NeonBreakerEngine(
+    private val rng: Random = Random.Default,
+    initialHighScore: Int = 0,
+) {
     companion object {
         const val WORLD_W = 540f
         const val WORLD_H = 960f
@@ -102,6 +105,7 @@ class NeonBreakerEngine(private val rng: Random = Random.Default) {
 
     var state: GameState = GameState.READY
     var score: Int = 0
+    var highScore: Int = max(0, initialHighScore)
     var combo: Int = 0
     var bestCombo: Int = 0
     var lives: Int = 3
@@ -155,6 +159,18 @@ class NeonBreakerEngine(private val rng: Random = Random.Default) {
         } else {
             state = GameState.READY
         }
+    }
+
+    fun setInitialHighScore(value: Int) {
+        highScore = max(0, max(value, score))
+    }
+
+    fun resetHighScore() {
+        highScore = 0
+    }
+
+    fun returnToTitle() {
+        resetGame(startImmediately = false)
     }
 
     fun startPlay() {
@@ -256,7 +272,7 @@ class NeonBreakerEngine(private val rng: Random = Random.Default) {
                 updateEffects(dt)
                 if (bricks.isEmpty()) {
                     wave++
-                    score += 500
+                    addScore(500)
                     spawnWave(wave)
                     spawnDockedBall()
                     launchDockedBalls()
@@ -339,7 +355,7 @@ class NeonBreakerEngine(private val rng: Random = Random.Default) {
                     val centerY = br.rect.centerY
                     if (br.hp <= 0) {
                         val pts = (if (br.multiball) 150 else 100) * min(combo, 6)
-                        score += pts
+                        addScore(pts)
                         spawnSparks(centerX, centerY, br.colorRgb, 14)
                         if (br.multiball) {
                             rings.add(RingEntity(centerX, centerY, 0xFDE047))
@@ -366,7 +382,7 @@ class NeonBreakerEngine(private val rng: Random = Random.Default) {
                         }
                         bricks.removeAt(i)
                     } else {
-                        score += 40
+                        addScore(40)
                         spawnSparks(centerX, centerY, 0xFFFFFF, 6)
                         shakeIntensity = max(shakeIntensity, 2.5f)
                     }
@@ -443,6 +459,11 @@ class NeonBreakerEngine(private val rng: Random = Random.Default) {
                 )
             )
         }
+    }
+
+    private fun addScore(points: Int) {
+        score += points
+        if (score > highScore) highScore = score
     }
 
     private fun circleRectHit(cx: Float, cy: Float, r: Float, rect: RectF): Boolean {

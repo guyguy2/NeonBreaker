@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Neon Breaker</string>
+    <string name="share_chooser_title">Share Neon Breaker</string>
+    <string name="share_text">Play %1$s - offline neon brick breaker: %2$s</string>
 </resources>
