@@ -1,4 +1,4 @@
-package com.happypuppy.orbitalbreak
+package com.happypuppy.neonbreaker
 
 import android.os.Build
 import android.os.Bundle
@@ -32,7 +32,7 @@ class AndroidLauncher : AndroidApplication() {
             useImmersiveMode = true
         }
         initialize(
-            OrbitalBreakGdxGame(
+            NeonBreakerGdxGame(
                 isReducedMotion = ::readSystemReducedMotion,
                 onFirstFrameRendered = { firstFrameRendered = true },
             ),

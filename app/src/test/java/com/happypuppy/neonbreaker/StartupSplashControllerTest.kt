@@ -1,4 +1,4 @@
-package com.happypuppy.orbitalbreak
+package com.happypuppy.neonbreaker
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

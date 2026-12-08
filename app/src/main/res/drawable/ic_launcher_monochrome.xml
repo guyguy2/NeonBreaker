@@ -4,7 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Single-color orbital ring silhouette inside 66dp safe zone -->
+    <!-- Single-color neon ring silhouette inside 66dp safe zone -->
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M54,24 A30,30 0 1,0 54,84 A30,30 0 1,0 54,24 Z M54,26.8 A27.2,27.2 0 1,1 54,81.2 A27.2,27.2 0 1,1 54,26.8 Z" />

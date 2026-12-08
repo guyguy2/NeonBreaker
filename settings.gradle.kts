@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OrbitalBreak"
+rootProject.name = "NeonBreaker"
 include(":app")

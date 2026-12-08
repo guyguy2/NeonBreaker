@@ -1,14 +1,14 @@
-package com.happypuppy.orbitalbreak
+package com.happypuppy.neonbreaker
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-class OrbitalBreakEngineTest {
+class NeonBreakerEngineTest {
     @Test
     fun initialWaveCreates35BricksAndOneDockedBall() {
-        val engine = OrbitalBreakEngine(Random(42))
+        val engine = NeonBreakerEngine(Random(42))
         assertEquals(GameState.READY, engine.state)
         assertEquals(35, engine.bricks.size)
         assertEquals(1, engine.balls.size)
@@ -17,14 +17,14 @@ class OrbitalBreakEngineTest {
 
     @Test
     fun multiballBrickSpawnsExtraBalls() {
-        val engine = OrbitalBreakEngine(Random(42))
+        val engine = NeonBreakerEngine(Random(42))
         engine.startPlay()
         val target = engine.bricks.first { it.multiball }
         val keeper = engine.bricks.first { !it.multiball }
         engine.bricks.retainAll { it == target || it == keeper }
         val ball = engine.balls.first()
         ball.x = target.rect.centerX
-        ball.y = target.rect.y - OrbitalBreakEngine.BALL_RADIUS - 2f
+        ball.y = target.rect.y - NeonBreakerEngine.BALL_RADIUS - 2f
         ball.vx = 0f
         ball.vy = 400f
 
@@ -35,12 +35,12 @@ class OrbitalBreakEngineTest {
 
     @Test
     fun ballDestroysBrickAndIncreasesScore() {
-        val engine = OrbitalBreakEngine(Random(42))
+        val engine = NeonBreakerEngine(Random(42))
         engine.startPlay()
         val target = engine.bricks.last()
         val ball = engine.balls.first()
         ball.x = target.rect.centerX
-        ball.y = target.rect.y - OrbitalBreakEngine.BALL_RADIUS - 2f
+        ball.y = target.rect.y - NeonBreakerEngine.BALL_RADIUS - 2f
         ball.vx = 0f
         ball.vy = 400f
 

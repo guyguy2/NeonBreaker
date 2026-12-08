@@ -1,6 +1,6 @@
-# Orbital Break
+# Neon Breaker
 
-**Orbital Break** is an offline neon brick-breaker for Android built with **libGDX 1.14.2 (Kotlin)**. Drag the paddle, launch the ball, clear each wave of bricks, and chain hits for a growing combo multiplier.
+**Neon Breaker** is an offline neon brick-breaker for Android built with **libGDX 1.14.2 (Kotlin)**. Drag the paddle, launch the ball, clear each wave of bricks, and chain hits for a growing combo multiplier.
 
 *In development - not yet on Google Play.*
 
@@ -28,16 +28,17 @@ libGDX 1.14.2, Kotlin, Gradle with AGP 9.5.2, JUnit 4.
 ```bash
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew testDebugUnitTest lintDebug assembleRelease
-bash ../launch.sh orbitalbreak --install -s emulator-5564
+bash ../launch.sh neonbreaker --install -s emulator-5564
 ```
 
 ## Architecture
 
 ```text
-app/src/main/java/com/happypuppy/orbitalbreak/
+app/src/main/java/com/happypuppy/neonbreaker/
 ├── AndroidLauncher.kt        # Android entry point
-├── OrbitalBreakEngine.kt     # Pure-Kotlin simulation (JVM-testable)
-└── OrbitalBreakGdxGame.kt    # libGDX rendering and input
+├── NeonBreakerEngine.kt      # Pure-Kotlin simulation (JVM-testable)
+├── NeonBreakerGdxGame.kt     # libGDX rendering and input
+└── StartupSplashController.kt # Pure-Kotlin startup splash logic
 ```
 
 ## License

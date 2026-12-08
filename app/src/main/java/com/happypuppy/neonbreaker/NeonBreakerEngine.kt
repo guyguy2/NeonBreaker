@@ -1,4 +1,4 @@
-package com.happypuppy.orbitalbreak
+package com.happypuppy.neonbreaker
 
 import kotlin.math.PI
 import kotlin.math.abs
@@ -74,7 +74,7 @@ data class StarEntity(val x: Float, val y: Float, val r: Float, val phase: Float
  * Pure Kotlin game simulation (Y-up coordinate system: 540x960, bottom = 0, top = 960).
  * Zero Android or OpenGL dependencies so JVM unit tests run in milliseconds.
  */
-class OrbitalBreakEngine(private val rng: Random = Random.Default) {
+class NeonBreakerEngine(private val rng: Random = Random.Default) {
     companion object {
         const val WORLD_W = 540f
         const val WORLD_H = 960f

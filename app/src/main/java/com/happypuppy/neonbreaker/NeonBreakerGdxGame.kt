@@ -1,4 +1,4 @@
-package com.happypuppy.orbitalbreak
+package com.happypuppy.neonbreaker
 
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
@@ -17,7 +17,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-class OrbitalBreakGdxGame(
+class NeonBreakerGdxGame(
     private val isReducedMotion: () -> Boolean = { false },
     private val onFirstFrameRendered: () -> Unit = {},
 ) : ApplicationAdapter() {
@@ -29,7 +29,7 @@ class OrbitalBreakGdxGame(
     private lateinit var layout: GlyphLayout
     private lateinit var happyPuppyLogo: Texture
 
-    private val engine = OrbitalBreakEngine()
+    private val engine = NeonBreakerEngine()
     private val splash = StartupSplashController()
     private val touchPoint = Vector2()
     private var firstFrameNotified = false
@@ -46,7 +46,7 @@ class OrbitalBreakGdxGame(
 
     override fun create() {
         camera = OrthographicCamera()
-        viewport = FitViewport(OrbitalBreakEngine.WORLD_W, OrbitalBreakEngine.WORLD_H, camera)
+        viewport = FitViewport(NeonBreakerEngine.WORLD_W, NeonBreakerEngine.WORLD_H, camera)
         viewport.apply(true)
         shapes = ShapeRenderer()
         batch = SpriteBatch()
@@ -87,7 +87,7 @@ class OrbitalBreakGdxGame(
                         engine.resetGame(true)
                         return true
                     }
-                    if (engine.state == GameState.READY && y < OrbitalBreakEngine.PLAY_TOP) {
+                    if (engine.state == GameState.READY && y < NeonBreakerEngine.PLAY_TOP) {
                         engine.setPaddleTarget(x)
                         engine.startPlay()
                         return true
@@ -95,7 +95,7 @@ class OrbitalBreakGdxGame(
                     return true
                 }
 
-                if (y < OrbitalBreakEngine.PLAY_TOP) {
+                if (y < NeonBreakerEngine.PLAY_TOP) {
                     engine.setPaddleTarget(x)
                     engine.launchDockedBalls()
                 }
@@ -106,7 +106,7 @@ class OrbitalBreakGdxGame(
                 if (splash.isActive) return true
                 if (engine.state != GameState.PLAYING && engine.state != GameState.READY) return false
                 viewport.unproject(touchPoint.set(screenX.toFloat(), screenY.toFloat()))
-                if (touchPoint.y <= OrbitalBreakEngine.PLAY_TOP + 20f) {
+                if (touchPoint.y <= NeonBreakerEngine.PLAY_TOP + 20f) {
                     engine.setPaddleTarget(touchPoint.x)
                 }
                 return true
@@ -127,7 +127,7 @@ class OrbitalBreakGdxGame(
 
         val sx = if (engine.shakeIntensity > 0f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
         val sy = if (engine.shakeIntensity > 0f) (Random.nextFloat() * 2f - 1f) * engine.shakeIntensity else 0f
-        camera.position.set(OrbitalBreakEngine.WORLD_W * 0.5f + sx, OrbitalBreakEngine.WORLD_H * 0.5f + sy, 0f)
+        camera.position.set(NeonBreakerEngine.WORLD_W * 0.5f + sx, NeonBreakerEngine.WORLD_H * 0.5f + sy, 0f)
         camera.update()
 
         Gdx.gl.glClearColor(0.043f, 0.063f, 0.125f, 1f)
@@ -143,7 +143,7 @@ class OrbitalBreakGdxGame(
         drawPlayfieldText()
 
         // Reset camera for crisp unshaken HUD & overlays
-        camera.position.set(OrbitalBreakEngine.WORLD_W * 0.5f, OrbitalBreakEngine.WORLD_H * 0.5f, 0f)
+        camera.position.set(NeonBreakerEngine.WORLD_W * 0.5f, NeonBreakerEngine.WORLD_H * 0.5f, 0f)
         camera.update()
         shapes.projectionMatrix = camera.combined
         batch.projectionMatrix = camera.combined
@@ -167,20 +167,20 @@ class OrbitalBreakGdxGame(
         shapes.begin(ShapeRenderer.ShapeType.Line)
         shapes.setColor(0.11f, 0.16f, 0.28f, 0.45f)
         var gx = 36f
-        while (gx < OrbitalBreakEngine.WORLD_W) {
-            shapes.line(gx, OrbitalBreakEngine.PLAY_BOTTOM, gx, OrbitalBreakEngine.PLAY_TOP)
+        while (gx < NeonBreakerEngine.WORLD_W) {
+            shapes.line(gx, NeonBreakerEngine.PLAY_BOTTOM, gx, NeonBreakerEngine.PLAY_TOP)
             gx += 48f
         }
-        var gy = OrbitalBreakEngine.PLAY_BOTTOM + 48f
-        while (gy < OrbitalBreakEngine.PLAY_TOP) {
-            shapes.line(OrbitalBreakEngine.PLAY_LEFT, gy, OrbitalBreakEngine.PLAY_RIGHT, gy)
+        var gy = NeonBreakerEngine.PLAY_BOTTOM + 48f
+        while (gy < NeonBreakerEngine.PLAY_TOP) {
+            shapes.line(NeonBreakerEngine.PLAY_LEFT, gy, NeonBreakerEngine.PLAY_RIGHT, gy)
             gy += 48f
         }
 
         shapes.setColor(0.133f, 0.827f, 0.933f, 0.45f)
-        shapes.line(OrbitalBreakEngine.PLAY_LEFT, OrbitalBreakEngine.PLAY_TOP, OrbitalBreakEngine.PLAY_RIGHT, OrbitalBreakEngine.PLAY_TOP)
-        shapes.line(OrbitalBreakEngine.PLAY_LEFT, OrbitalBreakEngine.PLAY_BOTTOM, OrbitalBreakEngine.PLAY_LEFT, OrbitalBreakEngine.PLAY_TOP)
-        shapes.line(OrbitalBreakEngine.PLAY_RIGHT, OrbitalBreakEngine.PLAY_BOTTOM, OrbitalBreakEngine.PLAY_RIGHT, OrbitalBreakEngine.PLAY_TOP)
+        shapes.line(NeonBreakerEngine.PLAY_LEFT, NeonBreakerEngine.PLAY_TOP, NeonBreakerEngine.PLAY_RIGHT, NeonBreakerEngine.PLAY_TOP)
+        shapes.line(NeonBreakerEngine.PLAY_LEFT, NeonBreakerEngine.PLAY_BOTTOM, NeonBreakerEngine.PLAY_LEFT, NeonBreakerEngine.PLAY_TOP)
+        shapes.line(NeonBreakerEngine.PLAY_RIGHT, NeonBreakerEngine.PLAY_BOTTOM, NeonBreakerEngine.PLAY_RIGHT, NeonBreakerEngine.PLAY_TOP)
 
         for (rg in engine.rings) {
             val t = (rg.life / rg.maxLife).coerceIn(0f, 1f)
@@ -217,15 +217,15 @@ class OrbitalBreakGdxGame(
         }
 
         // Paddle
-        val px = engine.paddleX - OrbitalBreakEngine.PADDLE_W * 0.5f
-        val py = OrbitalBreakEngine.PADDLE_Y - OrbitalBreakEngine.PADDLE_H * 0.5f
+        val px = engine.paddleX - NeonBreakerEngine.PADDLE_W * 0.5f
+        val py = NeonBreakerEngine.PADDLE_Y - NeonBreakerEngine.PADDLE_H * 0.5f
         val pcol = hexColor(0x22D3EE).lerp(Color.WHITE, engine.paddleFlash * 0.6f)
         shapes.setColor(0.133f, 0.827f, 0.933f, 0.25f)
-        shapes.rect(px - 4f, py - 4f, OrbitalBreakEngine.PADDLE_W + 8f, OrbitalBreakEngine.PADDLE_H + 8f)
+        shapes.rect(px - 4f, py - 4f, NeonBreakerEngine.PADDLE_W + 8f, NeonBreakerEngine.PADDLE_H + 8f)
         shapes.setColor(pcol.r, pcol.g, pcol.b, 1f)
-        shapes.rect(px, py, OrbitalBreakEngine.PADDLE_W, OrbitalBreakEngine.PADDLE_H)
+        shapes.rect(px, py, NeonBreakerEngine.PADDLE_W, NeonBreakerEngine.PADDLE_H)
         shapes.setColor(1f, 1f, 1f, 0.55f)
-        shapes.rect(px + 8f, py + OrbitalBreakEngine.PADDLE_H - 6f, OrbitalBreakEngine.PADDLE_W - 16f, 4f)
+        shapes.rect(px + 8f, py + NeonBreakerEngine.PADDLE_H - 6f, NeonBreakerEngine.PADDLE_W - 16f, 4f)
 
         // Balls + motion trail
         for (b in engine.balls) {
@@ -235,13 +235,13 @@ class OrbitalBreakGdxGame(
             for (pt in b.trail) {
                 val frac = (idx + 1).toFloat() / total
                 shapes.setColor(bc.r, bc.g, bc.b, frac * 0.35f)
-                shapes.circle(pt.x, pt.y, OrbitalBreakEngine.BALL_RADIUS * frac * 0.8f, 10)
+                shapes.circle(pt.x, pt.y, NeonBreakerEngine.BALL_RADIUS * frac * 0.8f, 10)
                 idx++
             }
             shapes.setColor(bc.r, bc.g, bc.b, 0.25f)
-            shapes.circle(b.x, b.y, OrbitalBreakEngine.BALL_RADIUS + 4f, 16)
+            shapes.circle(b.x, b.y, NeonBreakerEngine.BALL_RADIUS + 4f, 16)
             shapes.setColor(bc.r, bc.g, bc.b, 1f)
-            shapes.circle(b.x, b.y, OrbitalBreakEngine.BALL_RADIUS, 16)
+            shapes.circle(b.x, b.y, NeonBreakerEngine.BALL_RADIUS, 16)
             shapes.setColor(1f, 1f, 1f, 0.85f)
             shapes.circle(b.x - 2.5f, b.y + 2.5f, 3f, 8)
         }
@@ -272,7 +272,7 @@ class OrbitalBreakGdxGame(
         }
         if (engine.waveBannerTimer > 0f && engine.state == GameState.PLAYING) {
             val a = min(1f, engine.waveBannerTimer * 1.5f)
-            drawCenteredText(engine.waveBannerText, OrbitalBreakEngine.WORLD_W * 0.5f, 440f, 2.2f, Color(0.133f, 0.827f, 0.933f, a))
+            drawCenteredText(engine.waveBannerText, NeonBreakerEngine.WORLD_W * 0.5f, 440f, 2.2f, Color(0.133f, 0.827f, 0.933f, a))
         }
         batch.end()
     }
@@ -280,9 +280,9 @@ class OrbitalBreakGdxGame(
     private fun drawHud() {
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         shapes.setColor(0.067f, 0.094f, 0.173f, 0.96f)
-        shapes.rect(0f, 828f, OrbitalBreakEngine.WORLD_W, 132f)
+        shapes.rect(0f, 828f, NeonBreakerEngine.WORLD_W, 132f)
         shapes.setColor(0.133f, 0.827f, 0.933f, 0.45f)
-        shapes.rect(0f, 828f, OrbitalBreakEngine.WORLD_W, 2f)
+        shapes.rect(0f, 828f, NeonBreakerEngine.WORLD_W, 2f)
 
         // Pause button
         setHexColor(0x334155, 1f)
@@ -306,7 +306,7 @@ class OrbitalBreakGdxGame(
         val cardRect = RectF(85f, 320f, 370f, 320f)
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         shapes.setColor(0.03f, 0.05f, 0.10f, 0.72f)
-        shapes.rect(0f, 0f, OrbitalBreakEngine.WORLD_W, 828f)
+        shapes.rect(0f, 0f, NeonBreakerEngine.WORLD_W, 828f)
 
         shapes.setColor(0.067f, 0.094f, 0.173f, 0.96f)
         shapes.rect(cardRect.x, cardRect.y, cardRect.w, cardRect.h)
@@ -327,7 +327,7 @@ class OrbitalBreakGdxGame(
         batch.begin()
         when (engine.state) {
             GameState.READY -> {
-                drawCenteredText("ORBITAL BREAK", 270f, 592f, 2.0f, hexColor(0xF8FAFC))
+                drawCenteredText("NEON BREAKER", 270f, 592f, 2.0f, hexColor(0xF8FAFC))
                 drawCenteredText("Drag the paddle. Break every brick.", 270f, 540f, 1.15f, hexColor(0x94A3B8))
                 drawCenteredText("Hit gold +2 bricks for multi-ball.", 270f, 504f, 1.05f, hexColor(0x94A3B8))
                 drawCenteredText("PLAY", primaryBtnRect.centerX, primaryBtnRect.centerY, 1.45f, Color.WHITE)
@@ -354,13 +354,13 @@ class OrbitalBreakGdxGame(
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         shapes.setColor(0.043f, 0.063f, 0.125f, splash.backdropAlpha)
-        shapes.rect(0f, 0f, OrbitalBreakEngine.WORLD_W, OrbitalBreakEngine.WORLD_H)
+        shapes.rect(0f, 0f, NeonBreakerEngine.WORLD_W, NeonBreakerEngine.WORLD_H)
         shapes.end()
 
         val ca = splash.contentAlpha
         if (ca <= 0.01f) return
 
-        val cx = OrbitalBreakEngine.WORLD_W * 0.5f
+        val cx = NeonBreakerEngine.WORLD_W * 0.5f
         batch.begin()
         val lw = 240f * splash.contentScale
         val lh = lw * (happyPuppyLogo.height.toFloat() / happyPuppyLogo.width.coerceAtLeast(1))
@@ -372,7 +372,7 @@ class OrbitalBreakGdxGame(
         introTitleColor.a = ca
         introHintColor.a = ca
         drawCenteredText("HAPPY PUPPY APPS PRESENTS", cx, 468f, 1.25f, introSubtitleColor)
-        drawCenteredText("ORBITAL BREAK", cx, 412f, 2.2f, introTitleColor)
+        drawCenteredText("NEON BREAKER", cx, 412f, 2.2f, introTitleColor)
         drawCenteredText("TAP TO SKIP", cx, 270f, 1.1f, introHintColor)
         batch.end()
 

@@ -1,4 +1,4 @@
-package com.happypuppy.orbitalbreak
+package com.happypuppy.neonbreaker
 
 /**
  * Pure-Kotlin startup splash timing and transition controller (zero Android or libGDX imports).

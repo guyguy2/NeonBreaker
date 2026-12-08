@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 12+ system splash theme with Happy Puppy Apps bottom branding mark. -->
-    <style name="OrbitalBreakTheme.Starting" parent="Theme.SplashScreen">
+    <style name="NeonBreakerTheme.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/canvas_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
-        <item name="postSplashScreenTheme">@style/OrbitalBreakTheme</item>
+        <item name="postSplashScreenTheme">@style/NeonBreakerTheme</item>
         <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding_happy_puppy</item>
     </style>
 </resources>

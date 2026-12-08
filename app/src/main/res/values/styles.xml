@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="OrbitalBreakTheme.Base" parent="@android:style/Theme.NoTitleBar">
+    <style name="NeonBreakerTheme.Base" parent="@android:style/Theme.NoTitleBar">
         <item name="android:windowBackground">@color/canvas_bg</item>
         <item name="android:colorBackground">@color/canvas_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
@@ -8,13 +8,13 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
-    <style name="OrbitalBreakTheme" parent="OrbitalBreakTheme.Base" />
+    <style name="NeonBreakerTheme" parent="NeonBreakerTheme.Base" />
 
     <!-- Android 12+ system splash theme (Jetpack core-splashscreen). -->
-    <style name="OrbitalBreakTheme.Starting" parent="Theme.SplashScreen">
+    <style name="NeonBreakerTheme.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/canvas_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
-        <item name="postSplashScreenTheme">@style/OrbitalBreakTheme</item>
+        <item name="postSplashScreenTheme">@style/NeonBreakerTheme</item>
     </style>
 </resources>
