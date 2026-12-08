@@ -29,10 +29,9 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
     private val touchPoint = Vector2()
 
     // Interactive HUD & overlay hit rects in Y-up world coords (540 x 960)
-    private val stressBtnRect = RectF(346f, 842f, 94f, 34f)
-    private val pauseBtnRect = RectF(448f, 842f, 78f, 34f)
+    private val pauseBtnRect = RectF(428f, 854f, 96f, 48f)
     private val primaryBtnRect = RectF(160f, 412f, 220f, 52f)
-    private val secondaryBtnRect = RectF(160f, 348f, 220f, 46f)
+    private val secondaryBtnRect = RectF(160f, 348f, 220f, 48f)
 
     override fun create() {
         camera = OrthographicCamera()
@@ -51,10 +50,6 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
                 val x = touchPoint.x
                 val y = touchPoint.y
 
-                if (contains(stressBtnRect, x, y)) {
-                    engine.spawnStressBalls(3)
-                    return true
-                }
                 if (contains(pauseBtnRect, x, y)) {
                     engine.togglePause()
                     return true
@@ -258,28 +253,19 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
         shapes.setColor(0.133f, 0.827f, 0.933f, 0.45f)
         shapes.rect(0f, 828f, OrbitalBreakEngine.WORLD_W, 2f)
 
-        // Engine badge pill
-        setHexColor(0xE74A45, 1f)
-        shapes.rect(14f, 892f, 128f, 28f)
-
-        // Stress & Pause buttons
-        setHexColor(0xD97706, 1f)
-        shapes.rect(stressBtnRect.x, stressBtnRect.y, stressBtnRect.w, stressBtnRect.h)
+        // Pause button
         setHexColor(0x334155, 1f)
         shapes.rect(pauseBtnRect.x, pauseBtnRect.y, pauseBtnRect.w, pauseBtnRect.h)
         shapes.end()
 
         batch.begin()
-        drawCenteredText("LIBGDX KOTLIN", 78f, 906f, 0.95f, Color.WHITE)
         val comboTxt = if (engine.combo > 1) " x${engine.combo}" else ""
-        drawLeftText("SCORE ${engine.score}$comboTxt | W${engine.wave}", 154f, 914f, 1.25f, hexColor(0xF8FAFC))
-        drawLeftText("LIVES: ${engine.lives}", 442f, 914f, 1.15f, hexColor(0xFB7185))
+        drawLeftText("SCORE ${engine.score}$comboTxt", 16f, 904f, 1.35f, hexColor(0xF8FAFC))
+        drawLeftText("WAVE ${engine.wave}", 16f, 872f, 1.15f, hexColor(0x94A3B8))
+        drawLeftText("LIVES: ${engine.lives}", 144f, 872f, 1.15f, hexColor(0xFB7185))
 
-        val fps = Gdx.graphics.framesPerSecond
-        drawLeftText("FPS $fps | BALLS ${engine.balls.size} | FX ${engine.fxCount()}", 16f, 866f, 1.05f, hexColor(0x94A3B8))
-        drawCenteredText("+3 BALLS", stressBtnRect.centerX, stressBtnRect.centerY, 0.95f, Color.WHITE)
         val pauseLabel = if (engine.state == GameState.PAUSED) "RESUME" else "PAUSE"
-        drawCenteredText(pauseLabel, pauseBtnRect.centerX, pauseBtnRect.centerY, 0.95f, Color.WHITE)
+        drawCenteredText(pauseLabel, pauseBtnRect.centerX, pauseBtnRect.centerY, 1.0f, Color.WHITE)
         batch.end()
     }
 
@@ -303,7 +289,7 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
         shapes.end()
 
         shapes.begin(ShapeRenderer.ShapeType.Line)
-        setHexColor(0xE74A45, 1f)
+        setHexColor(0x22D3EE, 1f)
         shapes.rect(cardRect.x, cardRect.y, cardRect.w, cardRect.h)
         shapes.end()
 
@@ -311,14 +297,13 @@ class OrbitalBreakGdxGame : ApplicationAdapter() {
         when (engine.state) {
             GameState.READY -> {
                 drawCenteredText("ORBITAL BREAK", 270f, 592f, 2.0f, hexColor(0xF8FAFC))
-                drawCenteredText("libGDX 1.14.2 (Kotlin) POC", 270f, 544f, 1.15f, hexColor(0x94A3B8))
-                drawCenteredText("Drag paddle to deflect.", 270f, 514f, 1.05f, hexColor(0x94A3B8))
-                drawCenteredText("Hit gold +2 bricks for multi-ball.", 270f, 490f, 1.05f, hexColor(0x94A3B8))
+                drawCenteredText("Drag the paddle. Break every brick.", 270f, 540f, 1.15f, hexColor(0x94A3B8))
+                drawCenteredText("Hit gold +2 bricks for multi-ball.", 270f, 504f, 1.05f, hexColor(0x94A3B8))
                 drawCenteredText("PLAY", primaryBtnRect.centerX, primaryBtnRect.centerY, 1.45f, Color.WHITE)
             }
             GameState.PAUSED -> {
                 drawCenteredText("PAUSED", 270f, 592f, 2.0f, hexColor(0xF8FAFC))
-                drawCenteredText("libGDX Engine | Wave ${engine.wave} | Score ${engine.score}", 270f, 536f, 1.05f, hexColor(0x94A3B8))
+                drawCenteredText("Wave ${engine.wave} | Score ${engine.score}", 270f, 536f, 1.15f, hexColor(0x94A3B8))
                 drawCenteredText("RESUME", primaryBtnRect.centerX, primaryBtnRect.centerY, 1.4f, Color.WHITE)
                 drawCenteredText("RESTART", secondaryBtnRect.centerX, secondaryBtnRect.centerY, 1.2f, Color.WHITE)
             }

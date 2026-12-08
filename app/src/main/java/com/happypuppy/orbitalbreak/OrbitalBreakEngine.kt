@@ -178,29 +178,6 @@ class OrbitalBreakEngine(private val rng: Random = Random.Default) {
         paddleTargetX = worldX.coerceIn(PLAY_LEFT + PADDLE_W * 0.5f, PLAY_RIGHT - PADDLE_W * 0.5f)
     }
 
-    fun spawnStressBalls(count: Int = 3) {
-        if (state == GameState.READY) startPlay()
-        else if (state == GameState.GAME_OVER) resetGame(startImmediately = true)
-
-        val speed = BASE_BALL_SPEED + (wave - 1) * 35f
-        repeat(count) { i ->
-            val angle = (-55f + rng.nextFloat() * 110f) * (PI.toFloat() / 180f)
-            balls.add(
-                BallEntity(
-                    x = paddleX + (rng.nextFloat() * 36f - 18f),
-                    y = PADDLE_Y + PADDLE_H * 0.5f + BALL_RADIUS + 2f,
-                    vx = sin(angle) * speed,
-                    vy = cos(angle) * speed,
-                    docked = false,
-                    colorRgb = if (i % 2 == 0) 0xFDE047 else 0x22D3EE
-                )
-            )
-        }
-        rings.add(RingEntity(paddleX, PADDLE_Y + 14f, 0xFDE047))
-        popups.add(PopupEntity(paddleX, PADDLE_Y + 36f, "+$count BALLS!", 0xFDE047))
-        shakeIntensity = max(shakeIntensity, 6f)
-    }
-
     fun launchDockedBalls() {
         val speed = BASE_BALL_SPEED + (wave - 1) * 35f
         for (b in balls) {
@@ -475,6 +452,4 @@ class OrbitalBreakEngine(private val rng: Random = Random.Default) {
         val dy = cy - ny
         return dx * dx + dy * dy <= r * r
     }
-
-    fun fxCount(): Int = particles.size + rings.size + popups.size
 }

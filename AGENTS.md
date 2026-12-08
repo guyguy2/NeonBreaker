@@ -22,7 +22,6 @@ Repo-specific contract for **Orbital Break**. Workspace rules in [../AGENTS.md](
 - CI/CD alias `orbitalbreak` in `/Users/guy/dev/android/cicd/apps.json`; state in `/Users/guy/dev/android/cicd/app-state.md`.
 
 ## Known gaps (before Play)
-- Benchmark debug UI still visible in `OrbitalBreakGdxGame.kt`: red `LIBGDX KOTLIN` badge, `FPS | BALLS | FX` readout, `+3 BALLS` stress button, and the `libGDX 1.14.2 (Kotlin) POC` title subtitle. Remove or hide before release.
 - No custom launcher icon or splash yet (default Android icon).
 - No audio or haptics.
 - No `docs/store-assets/` (listing text, 512 icon, feature graphic, menu and gameplay screenshots).

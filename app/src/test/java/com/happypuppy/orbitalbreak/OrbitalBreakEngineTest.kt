@@ -16,11 +16,20 @@ class OrbitalBreakEngineTest {
     }
 
     @Test
-    fun stressSpawnAddsBallsAndStartsPlay() {
+    fun multiballBrickSpawnsExtraBalls() {
         val engine = OrbitalBreakEngine(Random(42))
-        engine.spawnStressBalls(3)
-        assertEquals(GameState.PLAYING, engine.state)
-        assertEquals(4, engine.balls.size)
+        engine.startPlay()
+        val target = engine.bricks.first { it.multiball }
+        val keeper = engine.bricks.first { !it.multiball }
+        engine.bricks.retainAll { it == target || it == keeper }
+        val ball = engine.balls.first()
+        ball.x = target.rect.centerX
+        ball.y = target.rect.y - OrbitalBreakEngine.BALL_RADIUS - 2f
+        ball.vx = 0f
+        ball.vy = 400f
+
+        repeat(5) { engine.step(0.016f) }
+        assertEquals(3, engine.balls.size)
         assertTrue(engine.balls.none { it.docked })
     }
 
