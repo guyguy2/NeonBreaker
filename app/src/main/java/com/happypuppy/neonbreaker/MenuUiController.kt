@@ -52,12 +52,13 @@ class MenuUiController {
         y: Float,
         highScore: Int,
         bestCombo: Int = 0,
+        minHitSizeWorld: Float = MIN_TOUCH_TARGET_WORLD,
     ): MenuAction {
         return when (overlay) {
-            OverlayScreen.CONFIRM_RESET_SCORE -> handleConfirmResetTap(x, y)
-            OverlayScreen.ABOUT -> handleAboutTap(x, y)
-            OverlayScreen.SETTINGS -> handleSettingsTap(x, y, highScore, bestCombo)
-            OverlayScreen.NONE -> handleBaseScreenTap(gameState, x, y)
+            OverlayScreen.CONFIRM_RESET_SCORE -> handleConfirmResetTap(x, y, minHitSizeWorld)
+            OverlayScreen.ABOUT -> handleAboutTap(x, y, minHitSizeWorld)
+            OverlayScreen.SETTINGS -> handleSettingsTap(x, y, highScore, bestCombo, minHitSizeWorld)
+            OverlayScreen.NONE -> handleBaseScreenTap(gameState, x, y, minHitSizeWorld)
         }
     }
 
@@ -84,75 +85,81 @@ class MenuUiController {
         }
     }
 
-    private fun handleConfirmResetTap(x: Float, y: Float): MenuAction {
-        if (contains(confirmResetBtn, x, y)) {
+    private fun handleConfirmResetTap(x: Float, y: Float, minHit: Float): MenuAction {
+        if (containsTarget(confirmResetBtn, x, y, minHit)) {
             overlay = OverlayScreen.SETTINGS
             return MenuAction.ResetHighScore
         }
-        if (contains(confirmCancelBtn, x, y) || !contains(confirmResetCardRect, x, y)) {
+        if (containsTarget(confirmCancelBtn, x, y, minHit) || !contains(confirmResetCardRect, x, y)) {
             overlay = OverlayScreen.SETTINGS
             return MenuAction.None
         }
         return MenuAction.None
     }
 
-    private fun handleAboutTap(x: Float, y: Float): MenuAction {
-        if (contains(aboutRateBtn, x, y)) return MenuAction.RateApp
-        if (contains(aboutShareBtn, x, y)) return MenuAction.ShareApp
-        if (contains(aboutPrivacyBtn, x, y)) return MenuAction.OpenPrivacyPolicy
-        if (contains(aboutCloseBtn, x, y) || !contains(aboutCardRect, x, y)) {
+    private fun handleAboutTap(x: Float, y: Float, minHit: Float): MenuAction {
+        if (containsTarget(aboutRateBtn, x, y, minHit)) return MenuAction.RateApp
+        if (containsTarget(aboutShareBtn, x, y, minHit)) return MenuAction.ShareApp
+        if (containsTarget(aboutPrivacyBtn, x, y, minHit)) return MenuAction.OpenPrivacyPolicy
+        if (containsTarget(aboutCloseBtn, x, y, minHit) || !contains(aboutCardRect, x, y)) {
             overlay = aboutReturnTarget
             return MenuAction.None
         }
         return MenuAction.None
     }
 
-    private fun handleSettingsTap(x: Float, y: Float, highScore: Int, bestCombo: Int): MenuAction {
-        if (contains(settingsSoundBtn, x, y)) return MenuAction.ToggleSound
-        if (contains(settingsHapticsBtn, x, y)) return MenuAction.ToggleHaptics
-        if (contains(settingsReducedMotionBtn, x, y)) return MenuAction.ToggleReducedMotion
-        if (contains(settingsResetScoreBtn, x, y)) {
+    private fun handleSettingsTap(
+        x: Float,
+        y: Float,
+        highScore: Int,
+        bestCombo: Int,
+        minHit: Float,
+    ): MenuAction {
+        if (containsTarget(settingsSoundBtn, x, y, minHit)) return MenuAction.ToggleSound
+        if (containsTarget(settingsHapticsBtn, x, y, minHit)) return MenuAction.ToggleHaptics
+        if (containsTarget(settingsReducedMotionBtn, x, y, minHit)) return MenuAction.ToggleReducedMotion
+        if (containsTarget(settingsResetScoreBtn, x, y, minHit)) {
             val hasSavedRecords = highScore > 0 || bestCombo > 0
             if (hasSavedRecords) {
                 overlay = OverlayScreen.CONFIRM_RESET_SCORE
             }
             return MenuAction.None
         }
-        if (contains(settingsAboutBtn, x, y)) {
+        if (containsTarget(settingsAboutBtn, x, y, minHit)) {
             aboutReturnTarget = OverlayScreen.SETTINGS
             overlay = OverlayScreen.ABOUT
             return MenuAction.None
         }
-        if (contains(settingsDoneBtn, x, y) || !contains(settingsCardRect, x, y)) {
+        if (containsTarget(settingsDoneBtn, x, y, minHit) || !contains(settingsCardRect, x, y)) {
             overlay = OverlayScreen.NONE
             return MenuAction.None
         }
         return MenuAction.None
     }
 
-    private fun handleBaseScreenTap(gameState: GameState, x: Float, y: Float): MenuAction {
+    private fun handleBaseScreenTap(gameState: GameState, x: Float, y: Float, minHit: Float): MenuAction {
         return when (gameState) {
             GameState.PLAYING -> {
-                if (contains(pauseBtnRect, x, y)) MenuAction.TogglePause else MenuAction.None
+                if (containsTarget(pauseBtnRect, x, y, minHit)) MenuAction.TogglePause else MenuAction.None
             }
             GameState.PAUSED -> when {
-                contains(pauseBtnRect, x, y) -> MenuAction.ResumePlay
-                contains(pauseResumeBtn, x, y) -> MenuAction.ResumePlay
-                contains(pauseRestartBtn, x, y) -> MenuAction.RestartGame
-                contains(pauseSettingsBtn, x, y) -> {
+                containsTarget(pauseBtnRect, x, y, minHit) -> MenuAction.ResumePlay
+                containsTarget(pauseResumeBtn, x, y, minHit) -> MenuAction.ResumePlay
+                containsTarget(pauseRestartBtn, x, y, minHit) -> MenuAction.RestartGame
+                containsTarget(pauseSettingsBtn, x, y, minHit) -> {
                     overlay = OverlayScreen.SETTINGS
                     MenuAction.None
                 }
-                contains(pauseMainMenuBtn, x, y) -> MenuAction.ReturnToTitle
+                containsTarget(pauseMainMenuBtn, x, y, minHit) -> MenuAction.ReturnToTitle
                 else -> MenuAction.None
             }
             GameState.READY -> when {
-                contains(titlePlayBtn, x, y) -> MenuAction.StartPlay
-                contains(titleSettingsBtn, x, y) -> {
+                containsTarget(titlePlayBtn, x, y, minHit) -> MenuAction.StartPlay
+                containsTarget(titleSettingsBtn, x, y, minHit) -> {
                     overlay = OverlayScreen.SETTINGS
                     MenuAction.None
                 }
-                contains(titleAboutBtn, x, y) -> {
+                containsTarget(titleAboutBtn, x, y, minHit) -> {
                     aboutReturnTarget = OverlayScreen.NONE
                     overlay = OverlayScreen.ABOUT
                     MenuAction.None
@@ -160,64 +167,77 @@ class MenuUiController {
                 else -> MenuAction.None
             }
             GameState.GAME_OVER -> when {
-                contains(gameOverPlayAgainBtn, x, y) -> MenuAction.RestartGame
-                contains(gameOverMainMenuBtn, x, y) -> MenuAction.ReturnToTitle
+                containsTarget(gameOverPlayAgainBtn, x, y, minHit) -> MenuAction.RestartGame
+                containsTarget(gameOverMainMenuBtn, x, y, minHit) -> MenuAction.ReturnToTitle
                 else -> MenuAction.None
             }
         }
     }
 
     companion object {
-        const val MIN_TOUCH_TARGET_WORLD = 64f
-        const val MIN_BUTTON_SPACING_WORLD = 12f
+        // 72 world units == 48dp at 360dp compact / Larger display width (54.9dp at 412dp Pixel_10).
+        const val MIN_TOUCH_TARGET_WORLD = 72f
+        const val MIN_BUTTON_SPACING_WORLD = 14f
+        const val MAX_HIT_SLOP_WORLD = 6.5f
 
         // HUD Pause button (active during PLAYING / PAUSED when overlay == NONE)
-        val pauseBtnRect = RectF(416f, 844f, 108f, 64f)
+        val pauseBtnRect = RectF(402f, 850f, 122f, 72f)
 
         // Title Menu card (READY, NONE)
-        val titleCardRect = RectF(46f, 230f, 448f, 500f)
-        val titlePlayBtn = RectF(70f, 444f, 400f, 68f)
-        val titleSettingsBtn = RectF(70f, 360f, 192f, 64f)
-        val titleAboutBtn = RectF(278f, 360f, 192f, 64f)
+        val titleCardRect = RectF(42f, 206f, 456f, 544f)
+        val titlePlayBtn = RectF(66f, 452f, 408f, 76f)
+        val titleSettingsBtn = RectF(66f, 362f, 196f, 72f)
+        val titleAboutBtn = RectF(278f, 362f, 196f, 72f)
 
         // Settings modal (SETTINGS)
-        val settingsCardRect = RectF(46f, 198f, 448f, 608f)
-        val settingsSoundBtn = RectF(70f, 642f, 192f, 64f)
-        val settingsHapticsBtn = RectF(278f, 642f, 192f, 64f)
-        val settingsReducedMotionBtn = RectF(70f, 526f, 400f, 68f)
-        val settingsResetScoreBtn = RectF(70f, 412f, 400f, 64f)
-        val settingsAboutBtn = RectF(70f, 332f, 400f, 64f)
-        val settingsDoneBtn = RectF(130f, 232f, 280f, 68f)
+        val settingsCardRect = RectF(42f, 166f, 456f, 662f)
+        val settingsSoundBtn = RectF(66f, 650f, 196f, 72f)
+        val settingsHapticsBtn = RectF(278f, 650f, 196f, 72f)
+        val settingsReducedMotionBtn = RectF(66f, 526f, 408f, 72f)
+        val settingsResetScoreBtn = RectF(66f, 406f, 408f, 72f)
+        val settingsAboutBtn = RectF(66f, 316f, 408f, 72f)
+        val settingsDoneBtn = RectF(126f, 200f, 288f, 76f)
 
         // Confirm Reset modal (CONFIRM_RESET_SCORE)
-        val confirmResetCardRect = RectF(46f, 310f, 448f, 320f)
-        val confirmCancelBtn = RectF(70f, 352f, 192f, 68f)
-        val confirmResetBtn = RectF(278f, 352f, 192f, 68f)
+        val confirmResetCardRect = RectF(42f, 298f, 456f, 342f)
+        val confirmCancelBtn = RectF(66f, 338f, 196f, 76f)
+        val confirmResetBtn = RectF(278f, 338f, 196f, 76f)
 
         // About modal (ABOUT)
-        val aboutCardRect = RectF(46f, 108f, 448f, 744f)
-        val aboutTrustPillRect = RectF(74f, 514f, 392f, 38f)
-        val aboutRateBtn = RectF(70f, 382f, 192f, 64f)
-        val aboutShareBtn = RectF(278f, 382f, 192f, 64f)
-        val aboutPrivacyBtn = RectF(70f, 302f, 400f, 64f)
-        val aboutCloseBtn = RectF(130f, 148f, 280f, 68f)
+        val aboutCardRect = RectF(42f, 88f, 456f, 784f)
+        val aboutTrustPillRect = RectF(70f, 530f, 400f, 40f)
+        val aboutRateBtn = RectF(66f, 396f, 196f, 72f)
+        val aboutShareBtn = RectF(278f, 396f, 196f, 72f)
+        val aboutPrivacyBtn = RectF(66f, 306f, 408f, 72f)
+        val aboutCloseBtn = RectF(126f, 132f, 288f, 76f)
 
         // Pause overlay (PAUSED, NONE)
-        val pauseCardRect = RectF(46f, 210f, 448f, 446f)
-        val pauseResumeBtn = RectF(70f, 464f, 400f, 68f)
-        val pauseRestartBtn = RectF(70f, 380f, 192f, 64f)
-        val pauseSettingsBtn = RectF(278f, 380f, 192f, 64f)
-        val pauseMainMenuBtn = RectF(70f, 296f, 400f, 64f)
+        val pauseCardRect = RectF(42f, 188f, 456f, 488f)
+        val pauseResumeBtn = RectF(66f, 470f, 408f, 76f)
+        val pauseRestartBtn = RectF(66f, 380f, 196f, 72f)
+        val pauseSettingsBtn = RectF(278f, 380f, 196f, 72f)
+        val pauseMainMenuBtn = RectF(66f, 290f, 408f, 72f)
 
         // Game Over overlay (GAME_OVER, NONE)
-        val gameOverCardRect = RectF(46f, 236f, 448f, 470f)
-        val gameOverBadgeRect = RectF(94f, 598f, 352f, 36f)
-        val gameOverStatsRect = RectF(70f, 452f, 400f, 132f)
-        val gameOverPlayAgainBtn = RectF(70f, 356f, 400f, 68f)
-        val gameOverMainMenuBtn = RectF(70f, 268f, 400f, 64f)
+        val gameOverCardRect = RectF(42f, 212f, 456f, 510f)
+        val gameOverBadgeRect = RectF(90f, 610f, 360f, 38f)
+        val gameOverStatsRect = RectF(66f, 460f, 408f, 134f)
+        val gameOverPlayAgainBtn = RectF(66f, 356f, 408f, 76f)
+        val gameOverMainMenuBtn = RectF(66f, 266f, 408f, 72f)
 
         fun contains(r: RectF, x: Float, y: Float): Boolean =
             x >= r.x && x <= r.right && y >= r.y && y <= r.top
+
+        fun containsTarget(
+            r: RectF,
+            x: Float,
+            y: Float,
+            minHitSizeWorld: Float = MIN_TOUCH_TARGET_WORLD,
+        ): Boolean {
+            val padX = ((minHitSizeWorld - r.w) * 0.5f).coerceIn(0f, MAX_HIT_SLOP_WORLD)
+            val padY = ((minHitSizeWorld - r.h) * 0.5f).coerceIn(0f, MAX_HIT_SLOP_WORLD)
+            return x >= r.x - padX && x <= r.right + padX && y >= r.y - padY && y <= r.top + padY
+        }
 
         fun allInteractiveRects(): List<RectF> = listOf(
             pauseBtnRect,

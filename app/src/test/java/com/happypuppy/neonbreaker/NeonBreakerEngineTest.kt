@@ -251,9 +251,36 @@ class NeonBreakerEngineTest {
 
         engine.setReducedMotion(true)
         assertEquals(0f, engine.shakeIntensity, 0.0001f)
+        assertEquals(0f, engine.paddleFlash, 0.0001f)
+        assertTrue(engine.bricks.all { it.hitFlash == 0f })
         assertTrue(engine.particles.isEmpty())
         assertTrue(engine.rings.isEmpty())
         assertTrue(engine.balls.all { it.trail.isEmpty() })
+
+        // While reducedMotion is active, paddle bounce and brick hit do not trigger strobe flashes
+        // and score popups stay stationary vertically instead of floating upward.
+        val activeBall = engine.balls.first()
+        activeBall.x = engine.paddleX
+        activeBall.y = NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H * 0.5f + NeonBreakerEngine.BALL_RADIUS + 1f
+        activeBall.vx = 0f
+        activeBall.vy = -420f
+        engine.step(0.016f)
+        assertEquals(0f, engine.paddleFlash, 0.0001f)
+
+        val remainingBrick = engine.bricks.first()
+        activeBall.x = remainingBrick.rect.centerX
+        activeBall.y = remainingBrick.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        activeBall.vx = 0f
+        activeBall.vy = 450f
+        repeat(4) { engine.step(0.016f) }
+        assertTrue(engine.bricks.all { it.hitFlash == 0f })
+        if (engine.popups.isNotEmpty()) {
+            val yBefore = engine.popups.first().y
+            engine.step(0.016f)
+            if (engine.popups.isNotEmpty()) {
+                assertEquals(yBefore, engine.popups.first().y, 0.0001f)
+            }
+        }
     }
 
     @Test

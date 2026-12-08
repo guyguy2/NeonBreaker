@@ -23,7 +23,7 @@ class MenuUiControllerTest {
 
         // Tapping outside buttons on Title must NOT start gameplay
         assertEquals(MenuAction.None, controller.handleTap(GameState.READY, 10f, 10f, 0))
-        assertEquals(MenuAction.None, controller.handleTap(GameState.READY, 270f, 660f, 0))
+        assertEquals(MenuAction.None, controller.handleTap(GameState.READY, 270f, 690f, 0))
         assertEquals(OverlayScreen.NONE, controller.overlay)
 
         // Play button starts gameplay
@@ -340,6 +340,29 @@ class MenuUiControllerTest {
                 }
             }
         }
+        assertTrue(
+            "Hit slop must stay strictly below half minimum button spacing so siblings never overlap",
+            MenuUiController.MAX_HIT_SLOP_WORLD * 2f < MenuUiController.MIN_BUTTON_SPACING_WORLD,
+        )
+    }
+
+    @Test
+    fun expandedHitSlopReaches48DpOnLargestDisplayWithoutStealingSiblingTap() {
+        val controller = MenuUiController()
+        // On a 320dp-wide screen, 48dp == 81 world units -> requires 4.5 world units padding on a 72u button.
+        val minHit320dp = 81f
+        val justBelowSettings = MenuUiController.titleSettingsBtn.y - 4f
+        assertEquals(
+            MenuAction.None,
+            controller.handleTap(
+                GameState.READY,
+                MenuUiController.titleSettingsBtn.centerX,
+                justBelowSettings,
+                highScore = 0,
+                minHitSizeWorld = minHit320dp,
+            ),
+        )
+        assertEquals(OverlayScreen.SETTINGS, controller.overlay)
     }
 
     private fun isInside(inner: RectF, outer: RectF): Boolean =

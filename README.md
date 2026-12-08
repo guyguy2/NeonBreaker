@@ -41,15 +41,17 @@ app/src/main/
 │   ├── music/neon_pulse.wav        # 8-bar looping synthwave BGM (22050 Hz mono PCM, -6.0 dB peak)
 │   └── sfx/                        # 9 normalized arcade SFX WAVs (22050 Hz mono PCM, -0.7 dB peak)
 └── java/com/happypuppy/neonbreaker/
-    ├── AndroidLauncher.kt          # Android entry point, splash hold, edge-to-edge bars
+    ├── AndroidLauncher.kt          # Android entry point, splash hold, edge-to-edge bars & insets
     ├── AppBuildInfo.kt             # Build metadata and store/privacy URI helpers
     ├── GdxAudioBackend.kt          # Thin libGDX Sound/Music/vibrate adapter with dispose()
     ├── MenuUiController.kt         # Pure-Kotlin menu/modal layout & navigation (JVM-testable)
     ├── NeonBreakerAudioController.kt # Pure-Kotlin audio/haptics controller (JVM-testable)
     ├── NeonBreakerEngine.kt        # Pure-Kotlin simulation & events (JVM-testable)
     ├── NeonBreakerGdxGame.kt       # libGDX rendering, input, audio & lifecycle wiring
+    ├── NeonBreakerPalette.kt       # Pure-Kotlin Option A palette tokens & WCAG contrast math
     ├── NeonBreakerRepository.kt    # Corruption-safe Preferences persistence wrapper
     ├── NeonBreakerSaveCodec.kt     # Pure-Kotlin save/settings codec (JVM-testable)
+    ├── ScreenLayout.kt             # Pure-Kotlin edge-to-edge viewport, cutouts & gesture zones
     └── StartupSplashController.kt  # Pure-Kotlin startup splash logic (JVM-testable)
 ```
 

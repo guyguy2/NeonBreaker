@@ -205,6 +205,10 @@ class NeonBreakerEngine(
             particles.clear()
             rings.clear()
             shakeIntensity = 0f
+            paddleFlash = 0f
+            for (br in bricks) {
+                br.hitFlash = 0f
+            }
             for (b in balls) {
                 b.trail.clear()
             }
@@ -426,7 +430,9 @@ class NeonBreakerEngine(
                 b.vy = cos(angle) * spd
                 b.y = paddleRect.top + BALL_RADIUS + 0.5f
                 combo = 0
-                paddleFlash = 1f
+                if (!reducedMotion) {
+                    paddleFlash = 1f
+                }
                 pendingEvents.add(NeonBreakerEvent.PaddleHit(x = b.x, relativeOffset = rel))
                 if (!reducedMotion) spawnSparks(b.x, paddleRect.top, 0x22D3EE, 6)
             }
@@ -441,7 +447,9 @@ class NeonBreakerEngine(
                     if (abs(b.vy) < 120f) b.vy = if (b.vy >= 0f) 150f else -150f
 
                     br.hp--
-                    br.hitFlash = 1f
+                    if (!reducedMotion) {
+                        br.hitFlash = 1f
+                    }
                     combo++
                     if (combo > bestCombo) {
                         bestCombo = combo
@@ -557,7 +565,11 @@ class NeonBreakerEngine(
         for (i in popups.lastIndex downTo 0) {
             val pop = popups[i]
             pop.life -= dt
-            if (pop.life <= 0f) popups.removeAt(i) else pop.y += 52f * dt
+            if (pop.life <= 0f) {
+                popups.removeAt(i)
+            } else if (!reducedMotion) {
+                pop.y += 52f * dt
+            }
         }
     }
 

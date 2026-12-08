@@ -4,14 +4,15 @@ Repo-specific contract for **Neon Breaker**. Workspace rules in [../AGENTS.md](.
 
 ## Identity
 - **Package ID:** `com.happypuppy.neonbreaker`
-- **Stack:** libGDX `1.14.2` (Kotlin, JVM `17` target, AGP `9.5.2`); `minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`; portrait, `FitViewport(540f, 960f)`; no `INTERNET` permission.
+- **Stack:** libGDX `1.14.2` (Kotlin, JVM `17` target, AGP `9.5.2`); `minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`; portrait, edge-to-edge full-screen `OrthographicCamera` over a 540x960 logical world (`ScreenLayoutCalculator`); no `INTERNET` permission.
 - **Origin:** Promoted on 2026-12-07 from the libGDX entry of the three-engine Orbital Break benchmark (Godot and Flame ports were deleted; see [../README.md](../README.md)) and renamed to **Neon Breaker** to stay distinct from **Orbit Duel**. Winning metrics: 2.9 MiB APK, ~700 ms cold start, JVM unit tests.
 
 ## Architecture & Invariants
-- `NeonBreakerEngine.kt` and `StartupSplashController.kt` MUST keep zero `android.*` or `com.badlogic.gdx.*` imports so `./gradlew :app:testDebugUnitTest` runs on the JVM.
+- `NeonBreakerEngine.kt`, `StartupSplashController.kt`, `MenuUiController.kt`, `ScreenLayout.kt`, and `NeonBreakerPalette.kt` MUST keep zero `android.*` or `com.badlogic.gdx.*` imports so `./gradlew :app:testDebugUnitTest` runs on the JVM.
 - `NeonBreakerGdxGame.kt` owns rendering and input only; keep `render()` allocation-free and dispose all GPU/audio resources in `dispose()`.
 - Re-enable `GL_BLEND` after `SpriteBatch.end()` before blended `ShapeRenderer` draws.
-- Gameplay: 7x5 brick grid per wave, armored 2-HP bricks, golden multiball bricks, 3 lives, combo multiplier capped at x6 for scoring.
+- **System bars & `useImmersiveMode` decision:** Keep `useImmersiveMode = true` paired with `WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` (API 30+) / `SHORT_EDGES` (API 28-29), live `WindowInsets` (`displayCutout` + `mandatorySystemGestures` + `navigationBars`) to keep HUD/buttons/paddle inside the safe area while the starfield and modal scrims render edge-to-edge, and <=200dp edge `systemGestureExclusionRects` during active `PLAYING` for uninterrupted edge paddle drags.
+- Gameplay: 7x5 brick grid per wave, armored 2-HP bricks (rivets + twin pips / zigzag crack when damaged), golden multiball bricks (chamfered notches + flanking ball dots + `+2`), 3 lives, combo multiplier capped at x6 for scoring.
 
 ## Build & Verify
 - Run Gradle with `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
