@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 35+ enforces edge-to-edge with transparent system bars; omit deprecated statusBarColor / navigationBarColor. -->
+    <style name="NeonBreakerTheme.Base" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/canvas_bg</item>
+        <item name="android:colorBackground">@color/canvas_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- API 35+ edge-to-edge uses layoutInDisplayCutoutMode="always" (shortEdges is deprecated). -->
+    <style name="NeonBreakerTheme" parent="NeonBreakerTheme.Base">
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>
