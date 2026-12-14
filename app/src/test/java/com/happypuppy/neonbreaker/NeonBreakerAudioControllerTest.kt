@@ -109,7 +109,7 @@ class NeonBreakerAudioControllerTest {
                 NeonBreakerEvent.PaddleHit(x = 270f, relativeOffset = 0f),
                 NeonBreakerEvent.ArmoredBrickHit(x = 135f, combo = 1),
                 NeonBreakerEvent.BrickHit(x = 405f, combo = 2),
-                NeonBreakerEvent.BrickBroken(x = 405f, combo = 2, multiball = false),
+                NeonBreakerEvent.BrickBroken(x = 405f, combo = 2, brickType = BrickType.NORMAL),
                 NeonBreakerEvent.MultiballTriggered(x = 270f),
                 NeonBreakerEvent.WaveCleared(newWave = 2),
                 NeonBreakerEvent.LifeLost(remainingLives = 2),
@@ -181,7 +181,7 @@ class NeonBreakerAudioControllerTest {
         controller.handleEvents(
             listOf(
                 NeonBreakerEvent.BrickHit(x = 270f, combo = 1),
-                NeonBreakerEvent.BrickBroken(x = 270f, combo = 1, multiball = false),
+                NeonBreakerEvent.BrickBroken(x = 270f, combo = 1, brickType = BrickType.NORMAL),
             )
         )
         assertTrue("Sound off must suppress all SFX", backend.played.isEmpty())
@@ -195,7 +195,7 @@ class NeonBreakerAudioControllerTest {
 
         controller.handleEvents(
             listOf(
-                NeonBreakerEvent.BrickBroken(x = 270f, combo = 1, multiball = false),
+                NeonBreakerEvent.BrickBroken(x = 270f, combo = 1, brickType = BrickType.NORMAL),
                 NeonBreakerEvent.LifeLost(remainingLives = 1),
             )
         )
@@ -299,8 +299,8 @@ class NeonBreakerAudioControllerTest {
         // Rapid consecutive brick breaks within cooldown throttle both SFX and haptics
         controller.handleEvents(
             listOf(
-                NeonBreakerEvent.BrickBroken(x = 100f, combo = 1, multiball = false),
-                NeonBreakerEvent.BrickBroken(x = 120f, combo = 2, multiball = false),
+                NeonBreakerEvent.BrickBroken(x = 100f, combo = 1, brickType = BrickType.NORMAL),
+                NeonBreakerEvent.BrickBroken(x = 120f, combo = 2, brickType = BrickType.NORMAL),
             )
         )
         assertEquals(1, backend.played.size)
@@ -309,7 +309,7 @@ class NeonBreakerAudioControllerTest {
         // After cooldown elapses, subsequent break fires normally
         backend.nowMillis += 60L
         controller.handleEvents(
-            listOf(NeonBreakerEvent.BrickBroken(x = 440f, combo = 3, multiball = false))
+            listOf(NeonBreakerEvent.BrickBroken(x = 440f, combo = 3, brickType = BrickType.NORMAL))
         )
         assertEquals(2, backend.played.size)
         assertEquals(2, backend.vibrations.size)
@@ -320,5 +320,45 @@ class NeonBreakerAudioControllerTest {
         backend.nowMillis += 200L
         controller.playUiTap()
         assertEquals(2, backend.played.size)
+    }
+
+    @Test
+    fun routesSpecialBrickAndPowerUpEventsToMatchingSfxAndHaptics() {
+        val (controller, backend) = newController()
+        controller.handleEvents(
+            listOf(
+                NeonBreakerEvent.LaserFired(x = 180f),
+                NeonBreakerEvent.ExplosionTriggered(x = 270f, chainDepth = 1),
+            )
+        )
+        backend.nowMillis += 100L
+        controller.handleEvents(
+            listOf(
+                NeonBreakerEvent.PowerUpCollected(x = 320f, type = PowerUpType.EXPAND),
+                NeonBreakerEvent.ShieldBounce(x = 270f, remainingCharges = 1),
+            )
+        )
+        backend.nowMillis += 100L
+        controller.handleEvents(
+            listOf(
+                NeonBreakerEvent.PowerUpCollected(x = 270f, type = PowerUpType.EXTRA_LIFE),
+            )
+        )
+
+        assertEquals(
+            listOf(
+                NeonBreakerAudioController.SFX_LASER_FIRE,
+                NeonBreakerAudioController.SFX_EXPLOSION,
+                NeonBreakerAudioController.SFX_POWERUP_PICKUP,
+                NeonBreakerAudioController.SFX_SHIELD_BOUNCE,
+                NeonBreakerAudioController.SFX_EXTRA_LIFE,
+            ),
+            backend.played.map { it.name },
+        )
+        // Explosion (t=1000), PowerUpCollected (t=1100; ShieldBounce shares cooldown window at t=1100), ExtraLife (t=1200)
+        assertEquals(3, backend.vibrations.size)
+        assertEquals(NeonBreakerAudioController.HAPTIC_EXPLOSION_MS, backend.vibrations[0].ms)
+        assertEquals(NeonBreakerAudioController.HAPTIC_POWERUP_MS, backend.vibrations[1].ms)
+        assertEquals(NeonBreakerAudioController.HAPTIC_POWERUP_MS, backend.vibrations[2].ms)
     }
 }

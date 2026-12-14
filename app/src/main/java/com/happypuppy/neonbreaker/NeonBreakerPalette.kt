@@ -25,6 +25,7 @@ object NeonBreakerPalette {
     const val TEXT_SECONDARY = 0x94A3B8
     const val TEXT_ON_PRIMARY_BUTTON = 0xFFFFFF
     const val TEXT_ON_GOLD_BRICK = 0x0B1020
+    const val TEXT_ON_BRIGHT_BADGE = 0x0B1020
 
     // Accents & interactive fills
     const val ACCENT_PRIMARY = 0x22D3EE
@@ -33,6 +34,14 @@ object NeonBreakerPalette {
     const val ACCENT_DANGER = 0xFB7185
     const val BUTTON_DANGER_FILL = 0x4C1D2D
     const val ACCENT_GOLD = 0xFDE047
+
+    // Special bricks & power-up capsules (>= 7:1 contrast with TEXT_ON_BRIGHT_BADGE, >= 5.8:1 on HUD surfaces)
+    const val BRICK_EXPLOSIVE = 0xFB923C
+    const val POWERUP_EXPAND = 0x34D399
+    const val POWERUP_LASER = 0xFB7185
+    const val POWERUP_PIERCE = 0xE879F9
+    const val POWERUP_SHIELD = 0x67E8F9
+    const val POWERUP_EXTRA_LIFE = 0xA3E635
 
     // Splash progress track
     const val SPLASH_TRACK = 0x1C2947

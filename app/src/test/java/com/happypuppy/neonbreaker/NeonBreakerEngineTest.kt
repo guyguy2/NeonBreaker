@@ -27,8 +27,8 @@ class NeonBreakerEngineTest {
     fun multiballBrickSpawnsExtraBalls() {
         val engine = NeonBreakerEngine(Random(42))
         engine.startPlay()
-        val target = engine.bricks.first { it.multiball }
-        val keeper = engine.bricks.first { !it.multiball }
+        val target = engine.bricks.first { it.type == BrickType.MULTIBALL }
+        val keeper = engine.bricks.first { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == target || it == keeper }
         val ball = engine.balls.first()
         ball.x = target.rect.centerX
@@ -222,8 +222,8 @@ class NeonBreakerEngineTest {
         engine.startPlay()
 
         // Hit a multiball brick while reducedMotion is true
-        val multiballBrick = engine.bricks.first { it.multiball }
-        val keeper = engine.bricks.first { !it.multiball }
+        val multiballBrick = engine.bricks.first { it.type == BrickType.MULTIBALL }
+        val keeper = engine.bricks.first { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == multiballBrick || it == keeper }
         val ball = engine.balls.first()
         ball.x = multiballBrick.rect.centerX
@@ -243,8 +243,8 @@ class NeonBreakerEngineTest {
         engine.bricks.clear()
         engine.step(0.016f)
         assertTrue(engine.shakeIntensity > 0f)
-        val secondWaveMultiball = engine.bricks.first { it.multiball }
-        val secondWaveKeeper = engine.bricks.first { !it.multiball }
+        val secondWaveMultiball = engine.bricks.first { it.type == BrickType.MULTIBALL }
+        val secondWaveKeeper = engine.bricks.first { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == secondWaveMultiball || it == secondWaveKeeper }
         val b = engine.balls.first()
         b.x = secondWaveMultiball.rect.centerX
@@ -407,7 +407,7 @@ class NeonBreakerEngineTest {
         events.clear()
 
         // 3. Normal brick hit emits BrickHit + BrickBroken
-        val normal = engine.bricks.last { it.maxHp == 1 && !it.multiball }
+        val normal = engine.bricks.last { it.type == BrickType.NORMAL }
         ball.x = normal.rect.centerX
         ball.y = normal.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
         ball.vx = 0f
@@ -415,12 +415,12 @@ class NeonBreakerEngineTest {
         repeat(4) { engine.step(0.016f) }
         engine.drainEvents(events)
         assertTrue("Expected BrickHit", events.any { it is NeonBreakerEvent.BrickHit })
-        assertTrue("Expected BrickBroken", events.any { it is NeonBreakerEvent.BrickBroken && !it.multiball })
+        assertTrue("Expected BrickBroken(NORMAL)", events.any { it is NeonBreakerEvent.BrickBroken && it.brickType == BrickType.NORMAL })
         events.clear()
 
-        // 4. Multiball brick emits BrickBroken(multiball=true) + MultiballTriggered
-        val multi = engine.bricks.first { it.multiball }
-        val keeper = engine.bricks.first { !it.multiball }
+        // 4. Multiball brick emits BrickBroken(MULTIBALL) + MultiballTriggered
+        val multi = engine.bricks.first { it.type == BrickType.MULTIBALL }
+        val keeper = engine.bricks.first { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == multi || it == keeper }
         ball.x = multi.rect.centerX
         ball.y = multi.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
@@ -428,7 +428,7 @@ class NeonBreakerEngineTest {
         ball.vy = 450f
         repeat(4) { engine.step(0.016f) }
         engine.drainEvents(events)
-        assertTrue("Expected BrickBroken(multiball=true)", events.any { it is NeonBreakerEvent.BrickBroken && it.multiball })
+        assertTrue("Expected BrickBroken(MULTIBALL)", events.any { it is NeonBreakerEvent.BrickBroken && it.brickType == BrickType.MULTIBALL })
         assertTrue("Expected MultiballTriggered", events.any { it is NeonBreakerEvent.MultiballTriggered })
         events.clear()
 
@@ -548,8 +548,8 @@ class NeonBreakerEngineTest {
         val engine = NeonBreakerEngine(Random(42))
         engine.startPlay()
 
-        val multiballBrick = engine.bricks.first { it.multiball }
-        val keeper = engine.bricks.first { !it.multiball }
+        val multiballBrick = engine.bricks.first { it.type == BrickType.MULTIBALL }
+        val keeper = engine.bricks.first { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == multiballBrick || it == keeper }
 
         hitBrickFromBelow(engine, multiballBrick)
@@ -636,7 +636,7 @@ class NeonBreakerEngineTest {
 
         // Row 0 (indices 0..6): 7 armored 2-HP bricks
         val row0 = engine.bricks.subList(0, 7)
-        assertTrue(row0.all { it.hp == 2 && it.maxHp == 2 && !it.multiball })
+        assertTrue(row0.all { it.hp == 2 && it.maxHp == 2 && it.type == BrickType.ARMORED })
         assertTrue(row0.all { it.colorRgb == NeonBreakerEngine.ROW_COLORS[0] })
 
         // Rows 1..4 (indices 7..34): 28 single-HP bricks
@@ -645,11 +645,19 @@ class NeonBreakerEngineTest {
         assertTrue(lowerRows.all { it.hp == 1 && it.maxHp == 1 })
 
         // Exactly 2 multiball bricks at r == 2, c in {1, 5} (indices 15 and 19)
-        val multiballIndices = engine.bricks.indices.filter { engine.bricks[it].multiball }
+        val multiballIndices = engine.bricks.indices.filter { engine.bricks[it].type == BrickType.MULTIBALL }
         assertEquals(listOf(2 * 7 + 1, 2 * 7 + 5), multiballIndices)
         for (idx in multiballIndices) {
-            assertEquals(0xFDE047, engine.bricks[idx].colorRgb)
+            assertEquals(NeonBreakerPalette.ACCENT_GOLD, engine.bricks[idx].colorRgb)
         }
+
+        // Wave 1 also introduces Explosive and Wide (Expand) bricks, but not Wave 2+/3+ types yet
+        assertTrue(engine.bricks.any { it.type == BrickType.EXPLOSIVE })
+        assertTrue(engine.bricks.any { it.type == BrickType.EXPAND })
+        assertTrue(engine.bricks.none { it.type == BrickType.LASER })
+        assertTrue(engine.bricks.none { it.type == BrickType.SHIELD })
+        assertTrue(engine.bricks.none { it.type == BrickType.PIERCE })
+        assertTrue(engine.bricks.none { it.type == BrickType.EXTRA_LIFE })
     }
 
     @Test
@@ -713,7 +721,7 @@ class NeonBreakerEngineTest {
         engine.startPlay()
 
         // Keep a single normal brick in Wave 1 and break it to trigger Wave 2.
-        val lastWave1Brick = engine.bricks.last { it.maxHp == 1 && !it.multiball }
+        val lastWave1Brick = engine.bricks.last { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == lastWave1Brick }
         hitBrickFromBelow(engine, lastWave1Brick)
 
@@ -735,7 +743,7 @@ class NeonBreakerEngineTest {
         // Clear Wave 2 to advance to Wave 3
         val scoreBeforeWave3 = engine.score
         val comboBeforeWave3 = engine.combo
-        val lastWave2Brick = engine.bricks.last { it.maxHp == 1 && !it.multiball }
+        val lastWave2Brick = engine.bricks.last { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == lastWave2Brick }
         hitBrickFromBelow(engine, lastWave2Brick)
 
@@ -755,7 +763,7 @@ class NeonBreakerEngineTest {
         engine.startPlay()
 
         // Break 7 consecutive normal 1-HP bricks from the bottom row without touching the paddle
-        val normalBricks = engine.bricks.filter { it.maxHp == 1 && !it.multiball }.takeLast(7)
+        val normalBricks = engine.bricks.filter { it.type == BrickType.NORMAL }.takeLast(7)
         val expectedDeltas = listOf(100, 200, 300, 400, 500, 600, 600)
         var expectedTotal = 0
         for ((index, brick) in normalBricks.withIndex()) {
@@ -772,7 +780,7 @@ class NeonBreakerEngineTest {
         assertEquals(7, engine.bestCombo)
 
         // Hit 8: multiball brick at combo >= 6 awards 150 * 6 = 900 (capped at x6)
-        val multiballBrick = engine.bricks.first { it.multiball }
+        val multiballBrick = engine.bricks.first { it.type == BrickType.MULTIBALL }
         // Clear any bricks directly below the multiball brick so approach from below is unobstructed
         engine.bricks.removeAll { it !== multiballBrick && it.rect.y < multiballBrick.rect.y }
         val scoreBeforeMultiball = engine.score
@@ -793,7 +801,7 @@ class NeonBreakerEngineTest {
         assertEquals(8, engine.bestCombo)
 
         // Rebuild combo = 2 from bottom-most remaining normal bricks, then miss below bottom
-        val moreBricks = engine.bricks.filter { it.maxHp == 1 && !it.multiball }.takeLast(2)
+        val moreBricks = engine.bricks.filter { it.type == BrickType.NORMAL }.takeLast(2)
         for (brick in moreBricks) {
             hitBrickFromBelow(engine, brick)
         }
@@ -810,8 +818,8 @@ class NeonBreakerEngineTest {
         val engine = NeonBreakerEngine(Random(42))
         engine.startPlay()
 
-        val multiballBrick = engine.bricks.first { it.multiball }
-        val keeper = engine.bricks.first { !it.multiball }
+        val multiballBrick = engine.bricks.first { it.type == BrickType.MULTIBALL }
+        val keeper = engine.bricks.first { it.type == BrickType.NORMAL }
         engine.bricks.retainAll { it == multiballBrick || it == keeper }
 
         val triggerBall = engine.balls.first()
@@ -1138,6 +1146,504 @@ class NeonBreakerEngineTest {
         assertEquals(elapsedBefore + 0.033f, engine.elapsed, 0.0001f)
         assertEquals(270f + 200f * 0.033f, ball.x, 0.001f)
         assertEquals(350f + 300f * 0.033f, ball.y, 0.001f)
+    }
+
+    @Test
+    fun waveProgressionIntroducesSpecialBricksAndVariesPlacement() {
+        val engine = NeonBreakerEngine(Random(42))
+
+        // Wave 1: Multiball, Wide (Expand), Explosive
+        val wave1Specials = engine.bricks.filter { it.type != BrickType.NORMAL && it.type != BrickType.ARMORED }
+        assertTrue(wave1Specials.any { it.type == BrickType.MULTIBALL })
+        assertTrue(wave1Specials.any { it.type == BrickType.EXPAND })
+        assertTrue(wave1Specials.any { it.type == BrickType.EXPLOSIVE })
+        val wave1MultiballCoords = wave1Specials.filter { it.type == BrickType.MULTIBALL }.map { it.gridRow to it.gridCol }
+
+        // Wave 2: introduces Laser & Shield with varied placement
+        engine.loadWaveForPreview(2)
+        val wave2Specials = engine.bricks.filter { it.type != BrickType.NORMAL && it.type != BrickType.ARMORED }
+        assertTrue(wave2Specials.any { it.type == BrickType.LASER })
+        assertTrue(wave2Specials.any { it.type == BrickType.SHIELD })
+        assertTrue(wave2Specials.none { it.type == BrickType.PIERCE })
+        assertTrue(wave2Specials.none { it.type == BrickType.EXTRA_LIFE })
+        val wave2MultiballCoords = wave2Specials.filter { it.type == BrickType.MULTIBALL }.map { it.gridRow to it.gridCol }
+        assertFalse("Wave 2 multiball placement should vary from Wave 1", wave1MultiballCoords == wave2MultiballCoords)
+
+        // Wave 3: introduces Pierce & rare Extra Life
+        engine.loadWaveForPreview(3)
+        val wave3Specials = engine.bricks.filter { it.type != BrickType.NORMAL && it.type != BrickType.ARMORED }
+        assertTrue(wave3Specials.any { it.type == BrickType.PIERCE })
+        assertTrue(wave3Specials.any { it.type == BrickType.EXTRA_LIFE })
+        assertTrue(wave3Specials.any { it.type == BrickType.LASER })
+        assertTrue(wave3Specials.any { it.type == BrickType.SHIELD })
+        assertTrue(wave3Specials.any { it.type == BrickType.EXPAND })
+        assertTrue(wave3Specials.any { it.type == BrickType.EXPLOSIVE })
+        assertTrue(wave3Specials.any { it.type == BrickType.MULTIBALL })
+
+        // Wave 4 does not spawn rare Extra Life (appears every 3rd wave from Wave 3)
+        engine.loadWaveForPreview(4)
+        assertTrue(engine.bricks.none { it.type == BrickType.EXTRA_LIFE })
+        assertTrue(engine.bricks.any { it.type == BrickType.PIERCE })
+    }
+
+    @Test
+    fun widePaddleExpandsClampsAtArenaEdgesAndShrinksOnExpiry() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+        keepBallSafelyAloft(engine)
+
+        // Move paddle to far-left normal edge first
+        val normalMinX = NeonBreakerEngine.PLAY_LEFT + NeonBreakerEngine.PADDLE_W * 0.5f
+        engine.setPaddleTarget(-500f)
+        repeat(40) {
+            keepBallSafelyAloft(engine)
+            engine.step(0.016f)
+        }
+        assertEquals(normalMinX, engine.paddleX, 0.5f)
+
+        // Drop and catch an EXPAND capsule
+        val expandBrick = engine.bricks.first { it.type == BrickType.EXPAND }
+        val keeper = engine.bricks.first { it.type == BrickType.NORMAL }
+        engine.bricks.retainAll { it == expandBrick || it == keeper }
+        hitBrickFromBelow(engine, expandBrick)
+        assertEquals(1, engine.capsules.size)
+        assertEquals(PowerUpType.EXPAND, engine.capsules.first().type)
+
+        // Position capsule right above paddle so it gets caught
+        engine.capsules.first().x = engine.paddleX
+        engine.capsules.first().y = NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H * 0.5f + 4f
+        val events = mutableListOf<NeonBreakerEvent>()
+        engine.clearPendingEvents()
+        keepBallSafelyAloft(engine)
+        engine.step(0.016f)
+        engine.drainEvents(events)
+
+        assertTrue(engine.isExpandActive)
+        assertTrue(events.any { it is NeonBreakerEvent.PowerUpCollected && it.type == PowerUpType.EXPAND })
+        assertTrue(engine.capsules.isEmpty())
+
+        val wideMinX = NeonBreakerEngine.PLAY_LEFT + NeonBreakerEngine.WIDE_PADDLE_W * 0.5f
+        val wideMaxX = NeonBreakerEngine.PLAY_RIGHT - NeonBreakerEngine.WIDE_PADDLE_W * 0.5f
+        assertEquals(106f, wideMinX, 0.001f)
+        assertEquals(434f, wideMaxX, 0.001f)
+
+        // setPaddleTarget immediately clamps to expanded bounds
+        engine.setPaddleTarget(-1000f)
+        assertEquals(wideMinX, engine.paddleTargetX, 0.001f)
+        engine.setPaddleTarget(1000f)
+        assertEquals(wideMaxX, engine.paddleTargetX, 0.001f)
+
+        // Stepping smoothly expands paddleWidth to WIDE_PADDLE_W while keeping edges strictly inside arena
+        engine.setPaddleTarget(-1000f)
+        repeat(30) {
+            keepBallSafelyAloft(engine)
+            engine.step(0.016f)
+            assertTrue(engine.paddleX - engine.paddleWidth * 0.5f >= NeonBreakerEngine.PLAY_LEFT - 0.01f)
+            assertTrue(engine.paddleX + engine.paddleWidth * 0.5f <= NeonBreakerEngine.PLAY_RIGHT + 0.01f)
+        }
+        assertEquals(NeonBreakerEngine.WIDE_PADDLE_W, engine.paddleWidth, 0.5f)
+        assertEquals(wideMinX, engine.paddleX, 0.5f)
+
+        // Step past EXPAND_DURATION to verify expiry restores normal width and bounds
+        repeat(420) {
+            keepBallSafelyAloft(engine)
+            engine.step(0.030f)
+        }
+        assertFalse(engine.isExpandActive)
+        assertEquals(NeonBreakerEngine.PADDLE_W, engine.paddleWidth, 0.5f)
+        engine.setPaddleTarget(-1000f)
+        assertEquals(normalMinX, engine.paddleTargetX, 0.001f)
+    }
+
+    @Test
+    fun laserPaddleAutoFiresBoltsDamagesNormalAndArmoredBricksAndExpires() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.loadWaveForPreview(2)
+        engine.startPlay()
+
+        // Keep one normal brick above left turret and one 2-HP armored brick above right turret
+        val leftTurretX = engine.paddleX - NeonBreakerEngine.PADDLE_W * 0.5f + 10f
+        val rightTurretX = engine.paddleX + NeonBreakerEngine.PADDLE_W * 0.5f - 10f
+        val normalTarget = BrickEntity(
+            rect = RectF(leftTurretX - 30f, 340f, 60f, 30f),
+            hp = 1,
+            maxHp = 1,
+            colorRgb = 0x38BDF8,
+            type = BrickType.NORMAL,
+        )
+        val armoredTarget = BrickEntity(
+            rect = RectF(rightTurretX - 30f, 340f, 60f, 30f),
+            hp = 2,
+            maxHp = 2,
+            colorRgb = 0xA78BFA,
+            type = BrickType.ARMORED,
+        )
+        val farKeeper = BrickEntity(
+            rect = RectF(20f, 700f, 60f, 30f),
+            hp = 1,
+            maxHp = 1,
+            colorRgb = 0x38BDF8,
+            type = BrickType.NORMAL,
+        )
+        engine.bricks.clear()
+        engine.bricks.addAll(listOf(normalTarget, armoredTarget, farKeeper))
+
+        engine.activatePowerUp(PowerUpType.LASER)
+        assertTrue(engine.isLaserActive)
+        val events = mutableListOf<NeonBreakerEvent>()
+        engine.clearPendingEvents()
+
+        // Step enough for first volley to fire and impact both targets
+        repeat(30) {
+            keepBallSafelyAloft(engine, y = 220f, x = 40f)
+            engine.step(0.016f)
+        }
+        engine.drainEvents(events)
+
+        assertTrue("Expected LaserFired event", events.any { it is NeonBreakerEvent.LaserFired })
+        assertFalse("Normal brick must be broken by laser bolt", engine.bricks.contains(normalTarget))
+        assertTrue("Armored brick must survive 1st bolt at 1 HP", engine.bricks.contains(armoredTarget))
+        assertEquals(1, armoredTarget.hp)
+
+        // Step through a second volley (~0.38s + travel time) to break the damaged armored brick
+        repeat(35) {
+            keepBallSafelyAloft(engine, y = 220f, x = 40f)
+            engine.step(0.016f)
+        }
+        assertFalse("Armored brick must break on 2nd laser bolt", engine.bricks.contains(armoredTarget))
+
+        // Unobstructed bolts despawn cleanly at PLAY_TOP and firing stops after LASER_DURATION
+        repeat(350) {
+            keepBallSafelyAloft(engine, y = 220f, x = 40f)
+            engine.step(0.030f)
+        }
+        assertFalse(engine.isLaserActive)
+        assertTrue("All bolts must clear after laser expires", engine.lasers.isEmpty())
+    }
+
+    @Test
+    fun explosiveBrickDetonates3x3NeighborsAndChainsAdjacentExplosives() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.loadWaveForPreview(3)
+        engine.startPlay()
+
+        // Wave 3 has two adjacent Explosive bricks at (2, 3) and (3, 3), plus Armored at (1, 2) and (1, 4)
+        val expA = engine.bricks.first { it.gridRow == 2 && it.gridCol == 3 }
+        val expB = engine.bricks.first { it.gridRow == 3 && it.gridCol == 3 }
+        assertEquals(BrickType.EXPLOSIVE, expA.type)
+        assertEquals(BrickType.EXPLOSIVE, expB.type)
+
+        val armoredNeighbor = engine.bricks.first { it.gridRow == 1 && it.gridCol == 2 }
+        assertEquals(BrickType.ARMORED, armoredNeighbor.type)
+        assertEquals(2, armoredNeighbor.hp)
+
+        val normalNeighborOfChain = engine.bricks.first { it.gridRow == 4 && it.gridCol == 3 }
+        val distantBrick = engine.bricks.first { it.gridRow == 0 && it.gridCol == 0 }
+
+        // Clear bricks strictly below (2, 3) only? Instead hit expA directly from below after clearing (3, 3)?
+        // No! Keep (3, 3) and strike expA from the left-bottom corner by placing ball directly overlapping expA!
+        val events = mutableListOf<NeonBreakerEvent>()
+        engine.clearPendingEvents()
+        val ball = engine.balls.first()
+        ball.x = expA.rect.centerX
+        ball.y = expA.rect.centerY
+        ball.vx = 0f
+        ball.vy = 450f
+        engine.step(0.001f)
+        engine.drainEvents(events)
+
+        val explosions = events.filterIsInstance<NeonBreakerEvent.ExplosionTriggered>()
+        assertEquals("Expected primary + chained explosion", 2, explosions.size)
+        assertEquals(listOf(0, 1), explosions.map { it.chainDepth })
+
+        assertFalse("Primary explosive must be removed", engine.bricks.contains(expA))
+        assertFalse("Adjacent explosive must chain-detonate", engine.bricks.contains(expB))
+        assertFalse("3x3 neighbor of chained explosive must break", engine.bricks.contains(normalNeighborOfChain))
+        assertTrue("Armored 2-HP neighbor takes 1 damage and survives cracked", engine.bricks.contains(armoredNeighbor))
+        assertEquals(1, armoredNeighbor.hp)
+        assertTrue("Distant brick outside 3x3 blast must remain untouched", engine.bricks.contains(distantBrick))
+        assertEquals(2, distantBrick.hp)
+        assertTrue("Expected orange explosion ring", engine.rings.any { it.colorRgb == NeonBreakerPalette.BRICK_EXPLOSIVE })
+        assertTrue("Expected explosion shake", engine.shakeIntensity >= 8.5f)
+    }
+
+    @Test
+    fun piercingBallPlowsThroughNormalAndArmoredBricksWithoutDeflectingAndStillBouncesWallsAndPaddle() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+        engine.activatePowerUp(PowerUpType.PIERCE)
+        assertTrue(engine.isPierceActive)
+
+        // Stack a 1-HP normal brick and a 2-HP armored brick along x = 270
+        val lowerBrick = BrickEntity(RectF(240f, 360f, 60f, 30f), hp = 1, maxHp = 1, colorRgb = 0x38BDF8, type = BrickType.NORMAL)
+        val armoredBrick = BrickEntity(RectF(240f, 410f, 60f, 30f), hp = 2, maxHp = 2, colorRgb = 0xA78BFA, type = BrickType.ARMORED)
+        val keeper = BrickEntity(RectF(20f, 700f, 60f, 30f), hp = 1, maxHp = 1, colorRgb = 0x38BDF8, type = BrickType.NORMAL)
+        engine.bricks.clear()
+        engine.bricks.addAll(listOf(lowerBrick, armoredBrick, keeper))
+
+        val ball = engine.balls.first()
+        ball.x = 270f
+        ball.y = 330f
+        ball.vx = 0f
+        ball.vy = 500f
+
+        repeat(20) { engine.step(0.016f) }
+
+        assertFalse("Piercing ball must destroy normal brick", engine.bricks.contains(lowerBrick))
+        assertFalse("Piercing ball must break armored brick cleanly in one pass", engine.bricks.contains(armoredBrick))
+        assertEquals("Piercing ball must not deflect horizontally", 0f, ball.vx, 0.001f)
+        assertEquals("Piercing ball must maintain upward vy through bricks", 500f, ball.vy, 0.001f)
+
+        // Piercing ball still bounces cleanly off top wall
+        ball.x = 270f
+        ball.y = NeonBreakerEngine.PLAY_TOP - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 500f
+        engine.step(0.016f)
+        assertTrue("Piercing ball must still bounce off top wall", ball.vy < 0f)
+
+        // Piercing ball still bounces cleanly off paddle
+        ball.x = engine.paddleX
+        ball.y = NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H * 0.5f + NeonBreakerEngine.BALL_RADIUS + 2f
+        ball.vx = 0f
+        ball.vy = -500f
+        engine.step(0.016f)
+        assertTrue("Piercing ball must still bounce off paddle", ball.vy > 0f)
+
+        // After PIERCE_DURATION expires, ball deflects normally off bricks again
+        repeat(260) {
+            keepBallSafelyAloft(engine, x = 270f, y = 300f)
+            engine.step(0.030f)
+        }
+        assertFalse(engine.isPierceActive)
+        val normalBrick = BrickEntity(RectF(240f, 400f, 60f, 30f), hp = 1, maxHp = 1, colorRgb = 0x38BDF8, type = BrickType.NORMAL)
+        engine.bricks.add(normalBrick)
+        ball.x = 270f
+        ball.y = normalBrick.rect.y - NeonBreakerEngine.BALL_RADIUS - 2f
+        ball.vx = 0f
+        ball.vy = 450f
+        engine.step(0.016f)
+        assertTrue("After pierce expiry, ball must deflect downward off brick", ball.vy < 0f)
+    }
+
+    @Test
+    fun safetyShieldSavesTwoMissedBallsThenDissipates() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+        engine.activatePowerUp(PowerUpType.SHIELD)
+        assertTrue(engine.isShieldActive)
+        assertEquals(NeonBreakerEngine.SHIELD_MAX_CHARGES, engine.shieldCharges)
+
+        val events = mutableListOf<NeonBreakerEvent>()
+        engine.clearPendingEvents()
+
+        // First missed ball bounces off shield (2 -> 1 charge, 3 lives intact)
+        val ball = engine.balls.first()
+        ball.x = 120f
+        ball.y = NeonBreakerEngine.SHIELD_Y + NeonBreakerEngine.BALL_RADIUS + 2f
+        ball.vx = 140f
+        ball.vy = -480f
+        engine.step(0.016f)
+        engine.drainEvents(events)
+
+        assertEquals(1, engine.shieldCharges)
+        assertEquals(3, engine.lives)
+        assertTrue("Shield must bounce ball upward", ball.vy > 0f)
+        assertTrue(events.any { it is NeonBreakerEvent.ShieldBounce && it.remainingCharges == 1 })
+        events.clear()
+
+        // Second missed ball bounces off shield and consumes final charge (1 -> 0)
+        ball.x = 380f
+        ball.y = NeonBreakerEngine.SHIELD_Y + NeonBreakerEngine.BALL_RADIUS + 2f
+        ball.vx = -120f
+        ball.vy = -480f
+        engine.step(0.016f)
+        engine.drainEvents(events)
+
+        assertEquals(0, engine.shieldCharges)
+        assertFalse(engine.isShieldActive)
+        assertEquals(3, engine.lives)
+        assertTrue("Shield must bounce second ball upward", ball.vy > 0f)
+        assertTrue(events.any { it is NeonBreakerEvent.ShieldBounce && it.remainingCharges == 0 })
+
+        // Third missed ball now passes through and costs a life
+        dropBallBelowBottom(ball)
+        engine.step(0.016f)
+        assertEquals(2, engine.lives)
+    }
+
+    @Test
+    fun extraLifeGrantsLifeUpToCapThenAwardsBonusPoints() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+        assertEquals(3, engine.lives)
+
+        engine.activatePowerUp(PowerUpType.EXTRA_LIFE)
+        assertEquals(4, engine.lives)
+
+        engine.activatePowerUp(PowerUpType.EXTRA_LIFE)
+        assertEquals(NeonBreakerEngine.MAX_LIVES, engine.lives)
+
+        // At max lives (5), catching another Extra Life awards +500 bonus without exceeding 5 lives
+        val scoreBefore = engine.score
+        engine.activatePowerUp(PowerUpType.EXTRA_LIFE)
+        assertEquals(NeonBreakerEngine.MAX_LIVES, engine.lives)
+        assertEquals(scoreBefore + NeonBreakerEngine.EXTRA_LIFE_MAX_BONUS, engine.score)
+    }
+
+    @Test
+    fun missedCapsuleDespawnsSafelyWithoutLosingLifeOrCombo() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        // Build combo = 1
+        hitBrickFromBelow(engine, engine.bricks.last())
+        assertEquals(1, engine.combo)
+
+        // Spawn capsule far from paddle and let it fall past PLAY_BOTTOM
+        engine.setPaddleTarget(120f)
+        engine.capsules.add(
+            PowerUpCapsuleEntity(
+                x = 460f,
+                y = NeonBreakerEngine.PLAY_BOTTOM + 4f,
+                type = PowerUpType.LASER,
+                colorRgb = NeonBreakerPalette.POWERUP_LASER,
+            )
+        )
+        repeat(20) {
+            keepBallSafelyAloft(engine)
+            engine.step(0.020f)
+        }
+
+        assertTrue("Missed capsule must despawn", engine.capsules.isEmpty())
+        assertFalse("Missed capsule must not activate buff", engine.isLaserActive)
+        assertEquals(3, engine.lives)
+        assertEquals(1, engine.combo)
+    }
+
+    @Test
+    fun recatchingActiveBuffRefreshesTimerWithoutInfiniteStacking() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        engine.activatePowerUp(PowerUpType.EXPAND)
+        engine.activatePowerUp(PowerUpType.LASER)
+        engine.activatePowerUp(PowerUpType.PIERCE)
+        engine.activatePowerUp(PowerUpType.SHIELD)
+        engine.shieldCharges = 1
+
+        // Let timers tick down for 3 seconds
+        repeat(100) {
+            keepBallSafelyAloft(engine)
+            engine.step(0.030f)
+        }
+        assertTrue(engine.expandTimer < NeonBreakerEngine.EXPAND_DURATION - 2f)
+        assertTrue(engine.laserTimer < NeonBreakerEngine.LASER_DURATION - 2f)
+        assertTrue(engine.pierceTimer < NeonBreakerEngine.PIERCE_DURATION - 2f)
+
+        // Re-catching resets each timer to its base duration (never stacks beyond base duration)
+        engine.activatePowerUp(PowerUpType.EXPAND)
+        engine.activatePowerUp(PowerUpType.LASER)
+        engine.activatePowerUp(PowerUpType.PIERCE)
+        engine.activatePowerUp(PowerUpType.SHIELD)
+
+        assertEquals(NeonBreakerEngine.EXPAND_DURATION, engine.expandTimer, 0.001f)
+        assertEquals(NeonBreakerEngine.LASER_DURATION, engine.laserTimer, 0.001f)
+        assertEquals(NeonBreakerEngine.PIERCE_DURATION, engine.pierceTimer, 0.001f)
+        assertEquals(NeonBreakerEngine.SHIELD_MAX_CHARGES, engine.shieldCharges)
+    }
+
+    @Test
+    fun multiballEnforcesMaximumActiveBallCap() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        val multiballBrick = engine.bricks.first { it.type == BrickType.MULTIBALL }
+        val keeper = engine.bricks.first { it.type == BrickType.NORMAL }
+        engine.bricks.retainAll { it == multiballBrick || it == keeper }
+
+        // Pre-populate to MAX_ACTIVE_BALLS - 1 so breaking multiball can only spawn 1 extra ball
+        while (engine.balls.size < NeonBreakerEngine.MAX_ACTIVE_BALLS - 1) {
+            engine.balls.add(BallEntity(200f, 350f, 0f, 100f, docked = false, colorRgb = 0xFFFFFF))
+        }
+        hitBrickFromBelow(engine, multiballBrick)
+        assertEquals(NeonBreakerEngine.MAX_ACTIVE_BALLS, engine.balls.size)
+
+        // Another multiball at cap spawns 0 additional balls
+        val secondMulti = BrickEntity(
+            rect = RectF(240f, 500f, 60f, 30f),
+            hp = 1,
+            maxHp = 1,
+            colorRgb = NeonBreakerPalette.ACCENT_GOLD,
+            type = BrickType.MULTIBALL,
+        )
+        engine.bricks.add(secondMulti)
+        hitBrickFromBelow(engine, secondMulti)
+        assertEquals(NeonBreakerEngine.MAX_ACTIVE_BALLS, engine.balls.size)
+    }
+
+    @Test
+    fun lifeLossWaveClearAndGameResetCleanUpBuffsLasersAndCapsulesCorrectly() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        // Activate all buffs, plus add a falling capsule and a laser bolt
+        engine.activatePowerUp(PowerUpType.EXPAND)
+        engine.activatePowerUp(PowerUpType.LASER)
+        engine.activatePowerUp(PowerUpType.PIERCE)
+        engine.activatePowerUp(PowerUpType.SHIELD)
+        engine.capsules.add(PowerUpCapsuleEntity(200f, 400f, PowerUpType.EXPAND, NeonBreakerPalette.POWERUP_EXPAND))
+        engine.lasers.add(LaserBoltEntity(200f, 300f))
+
+        // 1. Wave clear clears capsules & lasers while preserving active buffs and shield
+        engine.bricks.clear()
+        engine.step(0.016f)
+        assertEquals(2, engine.wave)
+        assertTrue(engine.capsules.isEmpty())
+        assertTrue(engine.lasers.isEmpty())
+        assertTrue(engine.isExpandActive)
+        assertTrue(engine.isLaserActive)
+        assertTrue(engine.isPierceActive)
+        assertEquals(NeonBreakerEngine.SHIELD_MAX_CHARGES, engine.shieldCharges)
+
+        // 2. Losing a life clears EXPAND/LASER/PIERCE/lasers/capsules and restores paddleWidth,
+        // while SHIELD persists until consumed!
+        engine.capsules.add(PowerUpCapsuleEntity(200f, 400f, PowerUpType.LASER, NeonBreakerPalette.POWERUP_LASER))
+        engine.lasers.add(LaserBoltEntity(200f, 300f))
+        dropBallBelowBottom(engine.balls.first())
+        engine.step(0.016f)
+
+        assertEquals(2, engine.lives)
+        assertFalse(engine.isExpandActive)
+        assertFalse(engine.isLaserActive)
+        assertFalse(engine.isPierceActive)
+        assertEquals(NeonBreakerEngine.PADDLE_W, engine.paddleWidth, 0.001f)
+        assertTrue(engine.capsules.isEmpty())
+        assertTrue(engine.lasers.isEmpty())
+        assertEquals("Shield must persist across life loss", NeonBreakerEngine.SHIELD_MAX_CHARGES, engine.shieldCharges)
+
+        // 3. Starting a new run clears EVERYTHING including shield
+        engine.activatePowerUp(PowerUpType.EXPAND)
+        engine.capsules.add(PowerUpCapsuleEntity(200f, 400f, PowerUpType.PIERCE, NeonBreakerPalette.POWERUP_PIERCE))
+        engine.lasers.add(LaserBoltEntity(200f, 300f))
+        engine.resetGame(startImmediately = true)
+
+        assertFalse(engine.isExpandActive)
+        assertFalse(engine.isLaserActive)
+        assertFalse(engine.isPierceActive)
+        assertFalse(engine.isShieldActive)
+        assertEquals(0, engine.shieldCharges)
+        assertEquals(NeonBreakerEngine.PADDLE_W, engine.paddleWidth, 0.001f)
+        assertTrue(engine.capsules.isEmpty())
+        assertTrue(engine.lasers.isEmpty())
+    }
+
+    private fun keepBallSafelyAloft(engine: NeonBreakerEngine, x: Float = 270f, y: Float = 260f) {
+        val b = engine.balls.firstOrNull() ?: return
+        b.x = x
+        b.y = y
+        b.vx = 0f
+        b.vy = 0f
     }
 
     private fun hitBrickFromBelow(engine: NeonBreakerEngine, target: BrickEntity) {

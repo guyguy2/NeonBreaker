@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -24,11 +25,18 @@ class NeonBreakerGdxGame(
     private val onPrivacyPolicy: () -> Unit = {},
     private val onFirstFrameRendered: () -> Unit = {},
     private val onUpdateGestureExclusion: (List<PixelRect>) -> Unit = {},
+    private val debugPreviewWave: Int = 0,
+    private val debugPreviewBuffs: String = "",
 ) : ApplicationAdapter() {
     companion object {
         private const val BACK_DEBOUNCE_MS = 150L
         private const val ABOUT_LOGO_MAX_W = 120f
         private const val ABOUT_LOGO_MAX_H = 100f
+
+        private val EXPAND_HUD_LABELS = Array(16) { "W ${it}s" }
+        private val LASER_HUD_LABELS = Array(16) { "L ${it}s" }
+        private val PIERCE_HUD_LABELS = Array(16) { "P ${it}s" }
+        private val SHIELD_HUD_LABELS = arrayOf("S x0", "S x1", "S x2")
     }
 
     private lateinit var camera: OrthographicCamera
@@ -69,6 +77,17 @@ class NeonBreakerGdxGame(
     private val formattedVersion = buildInfo.formattedVersion
     private val titleFooterText = "Happy Puppy Apps  |  ${buildInfo.shortVersion}"
 
+    // Cached HUD strings updated only when underlying numbers change (zero per-frame allocation)
+    private var cachedScore: Int = -1
+    private var cachedCombo: Int = -1
+    private var cachedScoreText: String = "SCORE 0"
+    private var cachedWave: Int = -1
+    private var cachedWaveText: String = "WAVE 1"
+    private var cachedLives: Int = -1
+    private var cachedLivesText: String = "LIVES 3"
+    private var cachedBest: Int = -1
+    private var cachedBestText: String = "BEST 0"
+
     // Scratch colors reused across startup intro frames (allocation-free render loop)
     private val introSubtitleColor = Color(0.580f, 0.639f, 0.722f, 1f)
     private val introTitleColor = Color(0.133f, 0.827f, 0.933f, 1f)
@@ -96,6 +115,7 @@ class NeonBreakerGdxGame(
         applyFullScreenViewport(Gdx.graphics.width, Gdx.graphics.height, pendingSafeInsets)
         audio.load()
         loadPersistedProgress()
+        applyDebugPreviewIfRequested()
         syncMusicState()
         syncGestureExclusion()
         Gdx.input.setCatchKey(Input.Keys.BACK, true)
@@ -314,6 +334,34 @@ class NeonBreakerGdxGame(
         audio.applySettings(settings)
         engine.applyPersistedRecords(loaded.highScore, loaded.bestCombo)
         engine.setReducedMotion(effectiveReducedMotion)
+    }
+
+    private fun applyDebugPreviewIfRequested() {
+        if (debugPreviewWave <= 0 && debugPreviewBuffs.isBlank()) return
+        splash.skip()
+        menu.closeAllOverlays()
+        if (debugPreviewWave > 0) {
+            engine.loadWaveForPreview(debugPreviewWave)
+        }
+        engine.startPlay()
+        if (debugPreviewBuffs.isNotBlank()) {
+            for (token in debugPreviewBuffs.split(",")) {
+                when (token.trim().lowercase()) {
+                    "expand", "wide" -> engine.activatePowerUp(PowerUpType.EXPAND)
+                    "laser" -> engine.activatePowerUp(PowerUpType.LASER)
+                    "pierce" -> engine.activatePowerUp(PowerUpType.PIERCE)
+                    "shield" -> engine.activatePowerUp(PowerUpType.SHIELD)
+                    "life", "extra_life" -> engine.activatePowerUp(PowerUpType.EXTRA_LIFE)
+                    "capsules" -> {
+                        engine.capsules.add(PowerUpCapsuleEntity(120f, 430f, PowerUpType.EXPAND, NeonBreakerPalette.POWERUP_EXPAND))
+                        engine.capsules.add(PowerUpCapsuleEntity(210f, 360f, PowerUpType.LASER, NeonBreakerPalette.POWERUP_LASER))
+                        engine.capsules.add(PowerUpCapsuleEntity(300f, 410f, PowerUpType.PIERCE, NeonBreakerPalette.POWERUP_PIERCE))
+                        engine.capsules.add(PowerUpCapsuleEntity(385f, 340f, PowerUpType.SHIELD, NeonBreakerPalette.POWERUP_SHIELD))
+                        engine.capsules.add(PowerUpCapsuleEntity(455f, 460f, PowerUpType.EXTRA_LIFE, NeonBreakerPalette.POWERUP_EXTRA_LIFE))
+                    }
+                }
+            }
+        }
     }
 
     private fun syncMusicState() {
@@ -541,7 +589,8 @@ class NeonBreakerGdxGame(
             shapes.circle(s.x, s.y, s.r, 8)
         }
 
-        for (br in engine.bricks) {
+        for (i in 0 until engine.bricks.size) {
+            val br = engine.bricks[i]
             val c = setScratchHex(br.colorRgb)
             if (br.maxHp > 1 && br.hp == 1) c.mul(0.68f, 0.68f, 0.68f, 1f)
             if (!reducedMotion && br.hitFlash > 0f) c.lerp(Color.WHITE, br.hitFlash * 0.7f)
@@ -550,6 +599,8 @@ class NeonBreakerGdxGame(
             val ry = br.rect.y
             val rw = br.rect.w
             val rh = br.rect.h
+            val cx = br.rect.centerX
+            val cy = br.rect.centerY
 
             // Soft outer glow + brick body + top sheen
             shapes.setColor(c.r, c.g, c.b, 0.22f)
@@ -559,128 +610,340 @@ class NeonBreakerGdxGame(
             shapes.setColor(1f, 1f, 1f, 0.30f)
             shapes.rect(rx + 2f, br.rect.top - 6f, rw - 4f, 4f)
 
-            // Non-color-only shape & marking cues:
-            // 1) Armored 2-HP bricks: corner rivets + twin HP pips when intact, single pip + crack when damaged.
-            if (br.maxHp > 1) {
-                val rivetSize = 4f
-                val rivetAlpha = if (br.hp > 1) 0.92f else 0.45f
-                shapes.setColor(1f, 1f, 1f, rivetAlpha)
-                shapes.rect(rx + 4f, ry + 4f, rivetSize, rivetSize)
-                shapes.rect(br.rect.right - 4f - rivetSize, ry + 4f, rivetSize, rivetSize)
-                shapes.rect(rx + 4f, br.rect.top - 4f - rivetSize, rivetSize, rivetSize)
-                shapes.rect(br.rect.right - 4f - rivetSize, br.rect.top - 4f - rivetSize, rivetSize, rivetSize)
+            // Non-color-only shape & marking cues per brick type:
+            when (br.type) {
+                BrickType.ARMORED -> {
+                    val rivetSize = 4f
+                    val rivetAlpha = if (br.hp > 1) 0.92f else 0.45f
+                    shapes.setColor(1f, 1f, 1f, rivetAlpha)
+                    shapes.rect(rx + 4f, ry + 4f, rivetSize, rivetSize)
+                    shapes.rect(br.rect.right - 4f - rivetSize, ry + 4f, rivetSize, rivetSize)
+                    shapes.rect(rx + 4f, br.rect.top - 4f - rivetSize, rivetSize, rivetSize)
+                    shapes.rect(br.rect.right - 4f - rivetSize, br.rect.top - 4f - rivetSize, rivetSize, rivetSize)
 
-                // Armor HP indicator pips centered inside the brick (2 pips intact, 1 pip cracked)
-                val pipW = 10f
-                val pipH = 4f
-                val pipY = br.rect.centerY - pipH * 0.5f
-                val leftPipX = br.rect.centerX - pipW - 3f
-                val rightPipX = br.rect.centerX + 3f
-                setHexColor(NeonBreakerPalette.BG_CANVAS, 0.72f)
-                shapes.rect(leftPipX - 1f, pipY - 1f, pipW + 2f, pipH + 2f)
-                shapes.rect(rightPipX - 1f, pipY - 1f, pipW + 2f, pipH + 2f)
-                shapes.setColor(1f, 1f, 1f, 0.95f)
-                shapes.rect(leftPipX, pipY, pipW, pipH)
-                if (br.hp > 1) {
-                    shapes.rect(rightPipX, pipY, pipW, pipH)
+                    val pipW = 10f
+                    val pipH = 4f
+                    val pipY = cy - pipH * 0.5f
+                    val leftPipX = cx - pipW - 3f
+                    val rightPipX = cx + 3f
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.72f)
+                    shapes.rect(leftPipX - 1f, pipY - 1f, pipW + 2f, pipH + 2f)
+                    shapes.rect(rightPipX - 1f, pipY - 1f, pipW + 2f, pipH + 2f)
+                    shapes.setColor(1f, 1f, 1f, 0.95f)
+                    shapes.rect(leftPipX, pipY, pipW, pipH)
+                    if (br.hp > 1) {
+                        shapes.rect(rightPipX, pipY, pipW, pipH)
+                    }
                 }
-            }
-
-            // 2) Multiball bricks: chamfered corner notches + flanking ball icons alongside "+2" text.
-            if (br.multiball) {
-                val notch = 5f
-                setHexColor(NeonBreakerPalette.BG_CANVAS, 0.92f)
-                // Chamfered corner cutouts giving multiball bricks a distinct octagonal silhouette
-                shapes.triangle(rx, ry, rx + notch, ry, rx, ry + notch)
-                shapes.triangle(br.rect.right, ry, br.rect.right - notch, ry, br.rect.right, ry + notch)
-                shapes.triangle(rx, br.rect.top, rx + notch, br.rect.top, rx, br.rect.top - notch)
-                shapes.triangle(br.rect.right, br.rect.top, br.rect.right - notch, br.rect.top, br.rect.right, br.rect.top - notch)
-
-                // Twin flanking ball dots (o +2 o)
-                shapes.circle(rx + 12f, br.rect.centerY, 3.2f, 10)
-                shapes.circle(br.rect.right - 12f, br.rect.centerY, 3.2f, 10)
+                BrickType.MULTIBALL -> {
+                    val notch = 5f
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.92f)
+                    shapes.triangle(rx, ry, rx + notch, ry, rx, ry + notch)
+                    shapes.triangle(br.rect.right, ry, br.rect.right - notch, ry, br.rect.right, ry + notch)
+                    shapes.triangle(rx, br.rect.top, rx + notch, br.rect.top, rx, br.rect.top - notch)
+                    shapes.triangle(br.rect.right, br.rect.top, br.rect.right - notch, br.rect.top, br.rect.right, br.rect.top - notch)
+                    shapes.circle(rx + 12f, cy, 3.2f, 10)
+                    shapes.circle(br.rect.right - 12f, cy, 3.2f, 10)
+                }
+                BrickType.EXPLOSIVE -> {
+                    // Corner hazard diagonal triangles + side burst diamonds
+                    val haz = 6f
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.92f)
+                    shapes.triangle(rx, ry, rx + haz, ry, rx, ry + haz)
+                    shapes.triangle(br.rect.right, ry, br.rect.right - haz, ry, br.rect.right, ry + haz)
+                    shapes.triangle(rx, br.rect.top, rx + haz, br.rect.top, rx, br.rect.top - haz)
+                    shapes.triangle(br.rect.right, br.rect.top, br.rect.right - haz, br.rect.top, br.rect.right, br.rect.top - haz)
+                    shapes.rect(rx + 4f, cy - 2f, 4f, 4f)
+                    shapes.rect(br.rect.right - 8f, cy - 2f, 4f, 4f)
+                }
+                BrickType.EXPAND -> {
+                    // Outward-pointing expand arrows (< W >)
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.90f)
+                    shapes.triangle(rx + 6f, cy, rx + 14f, cy + 5.5f, rx + 14f, cy - 5.5f)
+                    shapes.triangle(br.rect.right - 6f, cy, br.rect.right - 14f, cy + 5.5f, br.rect.right - 14f, cy - 5.5f)
+                }
+                BrickType.LASER -> {
+                    // Twin upward laser turret chevrons (^ L ^)
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.90f)
+                    shapes.triangle(rx + 11f, cy + 6f, rx + 6f, cy - 5f, rx + 16f, cy - 5f)
+                    shapes.triangle(br.rect.right - 11f, cy + 6f, br.rect.right - 16f, cy - 5f, br.rect.right - 6f, cy - 5f)
+                }
+                BrickType.PIERCE -> {
+                    // Sharp plasma spearhead diamonds on left and right (<P>)
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.90f)
+                    shapes.triangle(rx + 11f, cy + 5.5f, rx + 6f, cy, rx + 11f, cy - 5.5f)
+                    shapes.triangle(rx + 11f, cy + 5.5f, rx + 16f, cy, rx + 11f, cy - 5.5f)
+                    shapes.triangle(br.rect.right - 11f, cy + 5.5f, br.rect.right - 16f, cy, br.rect.right - 11f, cy - 5.5f)
+                    shapes.triangle(br.rect.right - 11f, cy + 5.5f, br.rect.right - 6f, cy, br.rect.right - 11f, cy - 5.5f)
+                }
+                BrickType.SHIELD -> {
+                    // Bold top & bottom horizontal barrier rails inside brick
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.88f)
+                    shapes.rect(rx + 5f, ry + 3f, rw - 10f, 3.2f)
+                    shapes.rect(rx + 5f, br.rect.top - 6.2f, rw - 10f, 3.2f)
+                }
+                BrickType.EXTRA_LIFE -> {
+                    // Crisp + cross emblems flanking 1UP
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.92f)
+                    val lx = rx + 10f
+                    val rxCross = br.rect.right - 10f
+                    shapes.rect(lx - 4f, cy - 1.5f, 8f, 3f)
+                    shapes.rect(lx - 1.5f, cy - 4f, 3f, 8f)
+                    shapes.rect(rxCross - 4f, cy - 1.5f, 8f, 3f)
+                    shapes.rect(rxCross - 1.5f, cy - 4f, 3f, 8f)
+                }
+                BrickType.NORMAL -> Unit
             }
         }
 
-        for (p in engine.particles) {
+        // Falling power-up capsules (pill silhouette + non-color emblem)
+        val capW = NeonBreakerEngine.CAPSULE_W
+        val capH = NeonBreakerEngine.CAPSULE_H
+        val capR = capH * 0.5f
+        val capBodyW = capW - capH
+        for (i in 0 until engine.capsules.size) {
+            val cap = engine.capsules[i]
+            val c = setScratchHex(cap.colorRgb)
+            val leftCenterX = cap.x - capBodyW * 0.5f
+            val rightCenterX = cap.x + capBodyW * 0.5f
+
+            // Outer aura
+            shapes.setColor(c.r, c.g, c.b, 0.28f)
+            shapes.circle(leftCenterX, cap.y, capR + 3.5f, 12)
+            shapes.circle(rightCenterX, cap.y, capR + 3.5f, 12)
+            shapes.rect(leftCenterX, cap.y - capR - 3.5f, capBodyW, capH + 7f)
+
+            // Capsule body
+            shapes.setColor(c.r, c.g, c.b, 1f)
+            shapes.circle(leftCenterX, cap.y, capR, 12)
+            shapes.circle(rightCenterX, cap.y, capR, 12)
+            shapes.rect(leftCenterX, cap.y - capR, capBodyW, capH)
+
+            // Top sheen
+            shapes.setColor(1f, 1f, 1f, 0.35f)
+            shapes.rect(leftCenterX, cap.y + capR - 5f, capBodyW, 3.2f)
+
+            // Non-color silhouette accents per capsule type
+            setHexColor(NeonBreakerPalette.BG_CANVAS, 0.90f)
+            when (cap.type) {
+                PowerUpType.EXPAND -> {
+                    shapes.triangle(cap.x - 19f, cap.y, cap.x - 13f, cap.y + 4.5f, cap.x - 13f, cap.y - 4.5f)
+                    shapes.triangle(cap.x + 19f, cap.y, cap.x + 13f, cap.y + 4.5f, cap.x + 13f, cap.y - 4.5f)
+                }
+                PowerUpType.LASER -> {
+                    shapes.setColor(c.r, c.g, c.b, 1f)
+                    shapes.rect(cap.x - 12f, cap.y + capR - 1f, 4f, 5f)
+                    shapes.rect(cap.x + 8f, cap.y + capR - 1f, 4f, 5f)
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.90f)
+                    shapes.triangle(cap.x - 14f, cap.y + 4f, cap.x - 17f, cap.y - 3f, cap.x - 11f, cap.y - 3f)
+                    shapes.triangle(cap.x + 14f, cap.y + 4f, cap.x + 11f, cap.y - 3f, cap.x + 17f, cap.y - 3f)
+                }
+                PowerUpType.PIERCE -> {
+                    shapes.triangle(cap.x - 14f, cap.y + 4f, cap.x - 18f, cap.y, cap.x - 14f, cap.y - 4f)
+                    shapes.triangle(cap.x + 14f, cap.y + 4f, cap.x + 18f, cap.y, cap.x + 14f, cap.y - 4f)
+                }
+                PowerUpType.SHIELD -> {
+                    shapes.rect(cap.x - 13f, cap.y - capR + 1.4f, 26f, 2.0f)
+                    shapes.rect(cap.x - 13f, cap.y + capR - 3.4f, 26f, 2.0f)
+                }
+                PowerUpType.EXTRA_LIFE -> {
+                    shapes.rect(cap.x - 17.5f, cap.y - 1.2f, 6f, 2.4f)
+                    shapes.rect(cap.x - 15.7f, cap.y - 3f, 2.4f, 6f)
+                }
+            }
+        }
+
+        // Laser bolts
+        val boltW = NeonBreakerEngine.LASER_W
+        val boltH = NeonBreakerEngine.LASER_H
+        for (i in 0 until engine.lasers.size) {
+            val bolt = engine.lasers[i]
+            setHexColor(NeonBreakerPalette.POWERUP_LASER, 0.35f)
+            shapes.rect(bolt.x - boltW * 0.5f - 2.5f, bolt.y - boltH * 0.5f - 2f, boltW + 5f, boltH + 4f)
+            setHexColor(NeonBreakerPalette.POWERUP_LASER, 1f)
+            shapes.rect(bolt.x - boltW * 0.5f, bolt.y - boltH * 0.5f, boltW, boltH)
+            shapes.setColor(1f, 1f, 1f, 0.95f)
+            shapes.rect(bolt.x - 1.2f, bolt.y - boltH * 0.5f + 2f, 2.4f, boltH - 3f)
+            shapes.triangle(
+                bolt.x, bolt.y + boltH * 0.5f + 4f,
+                bolt.x - boltW * 0.5f, bolt.y + boltH * 0.5f,
+                bolt.x + boltW * 0.5f, bolt.y + boltH * 0.5f,
+            )
+        }
+
+        // Bottom safety shield energy barrier (below paddle)
+        if (engine.shieldCharges > 0) {
+            val sy = NeonBreakerEngine.SHIELD_Y
+            val shieldPulse = if (reducedMotion) 0.85f else 0.75f + 0.25f * sin(engine.elapsed * 6f)
+            val flashBoost = if (reducedMotion) 0f else engine.shieldFlash
+            val sc = setScratchHex(NeonBreakerPalette.POWERUP_SHIELD)
+            if (flashBoost > 0f) sc.lerp(Color.WHITE, flashBoost * 0.75f)
+
+            val barW = NeonBreakerEngine.PLAY_RIGHT - NeonBreakerEngine.PLAY_LEFT
+            shapes.setColor(sc.r, sc.g, sc.b, 0.20f * shieldPulse + flashBoost * 0.25f)
+            shapes.rect(NeonBreakerEngine.PLAY_LEFT, sy - 6f, barW, 12f)
+
+            if (engine.shieldCharges >= 2) {
+                // Solid double rail beam for 2 remaining saves
+                shapes.setColor(sc.r, sc.g, sc.b, 0.92f)
+                shapes.rect(NeonBreakerEngine.PLAY_LEFT, sy - 3f, barW, 2.5f)
+                shapes.rect(NeonBreakerEngine.PLAY_LEFT, sy + 1f, barW, 2.5f)
+                shapes.setColor(1f, 1f, 1f, 0.72f)
+                shapes.rect(NeonBreakerEngine.PLAY_LEFT + 6f, sy - 0.6f, barW - 12f, 1.4f)
+            } else {
+                // Segmented single beam for 1 remaining save (non-color charge indicator)
+                shapes.setColor(sc.r, sc.g, sc.b, 0.90f)
+                var sx = NeonBreakerEngine.PLAY_LEFT
+                while (sx < NeonBreakerEngine.PLAY_RIGHT) {
+                    val segW = min(22f, NeonBreakerEngine.PLAY_RIGHT - sx)
+                    shapes.rect(sx, sy - 1.8f, segW, 3.6f)
+                    sx += 30f
+                }
+            }
+            // Side wall emitter pips showing exact charge count (1 or 2 dots per side)
+            shapes.setColor(sc.r, sc.g, sc.b, 1f)
+            shapes.circle(NeonBreakerEngine.PLAY_LEFT + 5f, sy, 3.5f, 10)
+            shapes.circle(NeonBreakerEngine.PLAY_RIGHT - 5f, sy, 3.5f, 10)
+            if (engine.shieldCharges >= 2) {
+                shapes.circle(NeonBreakerEngine.PLAY_LEFT + 14f, sy, 2.5f, 8)
+                shapes.circle(NeonBreakerEngine.PLAY_RIGHT - 14f, sy, 2.5f, 8)
+            }
+        }
+
+        for (i in 0 until engine.particles.size) {
+            val p = engine.particles[i]
             val t = (p.life / p.maxLife).coerceIn(0f, 1f)
             setHexColor(p.colorRgb, t)
             shapes.circle(p.x, p.y, p.size * (0.4f + 0.6f * t), 8)
         }
 
-        // Paddle
-        val px = engine.paddleX - NeonBreakerEngine.PADDLE_W * 0.5f
+        // Paddle (dynamic width + Expand emerald glow/wings + Laser twin turrets)
+        val pw = engine.paddleWidth
+        val px = engine.paddleX - pw * 0.5f
         val py = NeonBreakerEngine.PADDLE_Y - NeonBreakerEngine.PADDLE_H * 0.5f
-        val pcol = setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY)
+        val basePaddleHex = if (engine.isExpandActive) {
+            NeonBreakerPalette.POWERUP_EXPAND
+        } else {
+            NeonBreakerPalette.ACCENT_PRIMARY
+        }
+        val pcol = setScratchHex(basePaddleHex)
         if (!reducedMotion && engine.paddleFlash > 0f) {
             pcol.lerp(Color.WHITE, engine.paddleFlash * 0.6f)
         }
-        shapes.setColor(0.133f, 0.827f, 0.933f, 0.25f)
-        shapes.rect(px - 4f, py - 4f, NeonBreakerEngine.PADDLE_W + 8f, NeonBreakerEngine.PADDLE_H + 8f)
+        shapes.setColor(pcol.r, pcol.g, pcol.b, 0.25f)
+        shapes.rect(px - 4f, py - 4f, pw + 8f, NeonBreakerEngine.PADDLE_H + 8f)
         shapes.setColor(pcol.r, pcol.g, pcol.b, 1f)
-        shapes.rect(px, py, NeonBreakerEngine.PADDLE_W, NeonBreakerEngine.PADDLE_H)
+        shapes.rect(px, py, pw, NeonBreakerEngine.PADDLE_H)
         shapes.setColor(1f, 1f, 1f, 0.55f)
-        shapes.rect(px + 8f, py + NeonBreakerEngine.PADDLE_H - 6f, NeonBreakerEngine.PADDLE_W - 16f, 4f)
+        shapes.rect(px + 8f, py + NeonBreakerEngine.PADDLE_H - 6f, pw - 16f, 4f)
 
-        // Balls + motion trail
-        for (b in engine.balls) {
-            val bc = setScratchHex(b.colorRgb)
+        if (engine.isExpandActive) {
+            // Non-color outward wing chevrons on expanded paddle
+            val pcy = NeonBreakerEngine.PADDLE_Y
+            setHexColor(NeonBreakerPalette.BG_CANVAS, 0.85f)
+            shapes.triangle(px + 6f, pcy, px + 14f, pcy + 5f, px + 14f, pcy - 5f)
+            shapes.triangle(px + pw - 6f, pcy, px + pw - 14f, pcy + 5f, px + pw - 14f, pcy - 5f)
+        }
+
+        if (engine.isLaserActive) {
+            // Twin neon laser turrets mounted on left and right edges of paddle
+            val turretY = py + NeonBreakerEngine.PADDLE_H
+            val leftTx = px + 10f
+            val rightTx = px + pw - 10f
+            setHexColor(NeonBreakerPalette.POWERUP_LASER, 1f)
+            shapes.rect(leftTx - 4.5f, turretY - 2f, 9f, 9f)
+            shapes.rect(rightTx - 4.5f, turretY - 2f, 9f, 9f)
+            shapes.triangle(leftTx, turretY + 12f, leftTx - 4f, turretY + 6f, leftTx + 4f, turretY + 6f)
+            shapes.triangle(rightTx, turretY + 12f, rightTx - 4f, turretY + 6f, rightTx + 4f, turretY + 6f)
+            shapes.setColor(1f, 1f, 1f, 0.95f)
+            shapes.circle(leftTx, turretY + 10f, 2.2f, 8)
+            shapes.circle(rightTx, turretY + 10f, 2.2f, 8)
+        }
+
+        // Balls + motion trail + Pierce plasma aura
+        val piercing = engine.isPierceActive
+        for (i in 0 until engine.balls.size) {
+            val b = engine.balls[i]
+            val ballHex = if (piercing) NeonBreakerPalette.POWERUP_PIERCE else b.colorRgb
+            val bc = setScratchHex(ballHex)
             if (!reducedMotion) {
                 val total = b.trail.size.coerceAtLeast(1)
                 var idx = 0
                 for (pt in b.trail) {
                     val frac = (idx + 1).toFloat() / total
-                    shapes.setColor(bc.r, bc.g, bc.b, frac * 0.35f)
-                    shapes.circle(pt.x, pt.y, NeonBreakerEngine.BALL_RADIUS * frac * 0.8f, 10)
+                    shapes.setColor(bc.r, bc.g, bc.b, frac * (if (piercing) 0.50f else 0.35f))
+                    shapes.circle(pt.x, pt.y, NeonBreakerEngine.BALL_RADIUS * frac * (if (piercing) 0.95f else 0.8f), 10)
                     idx++
                 }
+            }
+            if (piercing) {
+                shapes.setColor(bc.r, bc.g, bc.b, 0.32f)
+                shapes.circle(b.x, b.y, NeonBreakerEngine.BALL_RADIUS + 7f, 18)
             }
             shapes.setColor(bc.r, bc.g, bc.b, 0.25f)
             shapes.circle(b.x, b.y, NeonBreakerEngine.BALL_RADIUS + 4f, 16)
             shapes.setColor(bc.r, bc.g, bc.b, 1f)
             shapes.circle(b.x, b.y, NeonBreakerEngine.BALL_RADIUS, 16)
-            shapes.setColor(1f, 1f, 1f, 0.85f)
-            shapes.circle(b.x - 2.5f, b.y + 2.5f, 3f, 8)
+            shapes.setColor(1f, 1f, 1f, 0.90f)
+            shapes.circle(b.x - 2.5f, b.y + 2.5f, if (piercing) 3.8f else 3f, 8)
         }
         shapes.end()
 
-        // High-contrast armor frames, crack zigzags, and multiball inner emblem borders
+        // High-contrast armor frames, crack zigzags, special brick borders, and piercing ball halo
         shapes.begin(ShapeRenderer.ShapeType.Line)
-        for (br in engine.bricks) {
+        for (i in 0 until engine.bricks.size) {
+            val br = engine.bricks[i]
             val rx = br.rect.x
             val ry = br.rect.y
             val rw = br.rect.w
             val rh = br.rect.h
-            if (br.maxHp > 1 && br.hp > 1) {
-                // Double metallic inset frame for intact 2-HP armored bricks
-                shapes.setColor(1f, 1f, 1f, 0.88f)
-                shapes.rect(rx + 2f, ry + 2f, rw - 4f, rh - 4f)
-                shapes.setColor(1f, 1f, 1f, 0.55f)
-                shapes.rect(rx + 4f, ry + 4f, rw - 8f, rh - 8f)
-            } else if (br.maxHp > 1 && br.hp == 1) {
-                // Distinct zigzag crack line across damaged armored brick (non-color state cue)
-                val x0 = rx + rw * 0.24f
-                val y0 = br.rect.top - 2f
-                val x1 = rx + rw * 0.44f
-                val y1 = ry + rh * 0.56f
-                val x2 = rx + rw * 0.60f
-                val y2 = ry + rh * 0.42f
-                val x3 = rx + rw * 0.78f
-                val y3 = ry + 2f
+            when (br.type) {
+                BrickType.ARMORED -> {
+                    if (br.hp > 1) {
+                        shapes.setColor(1f, 1f, 1f, 0.88f)
+                        shapes.rect(rx + 2f, ry + 2f, rw - 4f, rh - 4f)
+                        shapes.setColor(1f, 1f, 1f, 0.55f)
+                        shapes.rect(rx + 4f, ry + 4f, rw - 8f, rh - 8f)
+                    } else {
+                        val x0 = rx + rw * 0.24f
+                        val y0 = br.rect.top - 2f
+                        val x1 = rx + rw * 0.44f
+                        val y1 = ry + rh * 0.56f
+                        val x2 = rx + rw * 0.60f
+                        val y2 = ry + rh * 0.42f
+                        val x3 = rx + rw * 0.78f
+                        val y3 = ry + 2f
 
-                setHexColor(NeonBreakerPalette.BG_CANVAS, 0.95f)
-                shapes.line(x0, y0, x1, y1)
-                shapes.line(x1, y1, x2, y2)
-                shapes.line(x2, y2, x3, y3)
+                        setHexColor(NeonBreakerPalette.BG_CANVAS, 0.95f)
+                        shapes.line(x0, y0, x1, y1)
+                        shapes.line(x1, y1, x2, y2)
+                        shapes.line(x2, y2, x3, y3)
 
-                shapes.setColor(1f, 1f, 1f, 0.80f)
-                shapes.line(x0 + 1.5f, y0, x1 + 1.5f, y1)
-                shapes.line(x1 + 1.5f, y1, x2 + 1.5f, y2)
-                shapes.line(x2 + 1.5f, y2, x3 + 1.5f, y3)
+                        shapes.setColor(1f, 1f, 1f, 0.80f)
+                        shapes.line(x0 + 1.5f, y0, x1 + 1.5f, y1)
+                        shapes.line(x1 + 1.5f, y1, x2 + 1.5f, y2)
+                        shapes.line(x2 + 1.5f, y2, x3 + 1.5f, y3)
+                    }
+                }
+                BrickType.MULTIBALL,
+                BrickType.EXPLOSIVE,
+                BrickType.EXPAND,
+                BrickType.LASER,
+                BrickType.PIERCE,
+                BrickType.SHIELD,
+                BrickType.EXTRA_LIFE -> {
+                    setHexColor(NeonBreakerPalette.BG_CANVAS, 0.85f)
+                    shapes.rect(rx + 3.5f, ry + 3.5f, rw - 7f, rh - 7f)
+                }
+                BrickType.NORMAL -> Unit
             }
-            if (br.multiball) {
-                setHexColor(NeonBreakerPalette.BG_CANVAS, 0.85f)
-                shapes.rect(rx + 3.5f, ry + 3.5f, rw - 7f, rh - 7f)
+        }
+        // Crisp non-color outer plasma halo ring around balls when Pierce is active
+        if (piercing) {
+            shapes.setColor(1f, 1f, 1f, 0.90f)
+            for (i in 0 until engine.balls.size) {
+                val b = engine.balls[i]
+                shapes.circle(b.x, b.y, NeonBreakerEngine.BALL_RADIUS + 4.5f, 18)
             }
         }
         shapes.end()
@@ -688,18 +951,55 @@ class NeonBreakerGdxGame(
 
     private fun drawPlayfieldText() {
         batch.begin()
-        for (br in engine.bricks) {
-            if (br.multiball) {
+        val darkBadgeColor = setScratchHex(NeonBreakerPalette.TEXT_ON_BRIGHT_BADGE)
+        for (i in 0 until engine.bricks.size) {
+            val br = engine.bricks[i]
+            val label = when (br.type) {
+                BrickType.MULTIBALL -> "+2"
+                BrickType.EXPLOSIVE -> "TNT"
+                BrickType.EXPAND -> "W"
+                BrickType.LASER -> "L"
+                BrickType.PIERCE -> "P"
+                BrickType.SHIELD -> "S"
+                BrickType.EXTRA_LIFE -> "1UP"
+                else -> null
+            }
+            if (label != null) {
+                val scale = if (label.length >= 3) 0.92f else 1.15f
                 drawCenteredText(
-                    "+2",
+                    label,
                     br.rect.centerX,
                     br.rect.centerY,
-                    1.15f,
-                    setScratchHex(NeonBreakerPalette.TEXT_ON_GOLD_BRICK),
+                    scale,
+                    darkBadgeColor,
                 )
             }
         }
-        for (pop in engine.popups) {
+        for (i in 0 until engine.capsules.size) {
+            val cap = engine.capsules[i]
+            val label = when (cap.type) {
+                PowerUpType.EXPAND -> "W"
+                PowerUpType.LASER -> "L"
+                PowerUpType.PIERCE -> "P"
+                PowerUpType.SHIELD -> "S"
+                PowerUpType.EXTRA_LIFE -> "1UP"
+            }
+            val scale = when {
+                label.length >= 3 -> 0.82f
+                cap.type == PowerUpType.SHIELD -> 0.88f
+                else -> 1.02f
+            }
+            val xOffset = if (cap.type == PowerUpType.EXTRA_LIFE) 4f else 0f
+            drawCenteredText(
+                label,
+                cap.x + xOffset,
+                cap.y,
+                scale,
+                darkBadgeColor,
+            )
+        }
+        for (i in 0 until engine.popups.size) {
+            val pop = engine.popups[i]
             val t = (pop.life / pop.maxLife).coerceIn(0f, 1f)
             drawCenteredText(pop.text, pop.x, pop.y, 1.15f, setScratchHex(pop.colorRgb, t))
         }
@@ -716,9 +1016,39 @@ class NeonBreakerGdxGame(
         batch.end()
     }
 
+    private fun refreshCachedHudStrings() {
+        if (engine.score != cachedScore || engine.combo != cachedCombo) {
+            cachedScore = engine.score
+            cachedCombo = engine.combo
+            cachedScoreText = if (engine.combo > 1) {
+                "SCORE ${engine.score} x${engine.combo}"
+            } else {
+                "SCORE ${engine.score}"
+            }
+        }
+        if (engine.wave != cachedWave) {
+            cachedWave = engine.wave
+            cachedWaveText = "WAVE ${engine.wave}"
+        }
+        if (engine.lives != cachedLives) {
+            cachedLives = engine.lives
+            cachedLivesText = "LIVES ${engine.lives}"
+        }
+        if (engine.highScore != cachedBest) {
+            cachedBest = engine.highScore
+            cachedBestText = "BEST ${engine.highScore}"
+        }
+    }
+
     private fun drawHud() {
+        refreshCachedHudStrings()
         enableAlphaBlend()
         val pauseBtn = MenuUiController.pauseBtnRect
+        val chipW = 86f
+        val chipH = 24f
+        val chipGap = 8f
+        val chipY = 838f
+
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         setHexColor(NeonBreakerPalette.SURFACE_HUD, 0.96f)
         shapes.rect(0f, 828f, NeonBreakerEngine.WORLD_W, 132f)
@@ -730,11 +1060,49 @@ class NeonBreakerGdxGame(
         // Pause button (>= 48dp equivalent touch target)
         setHexColor(NeonBreakerPalette.SURFACE_ELEVATED, 1f)
         shapes.rect(pauseBtn.x, pauseBtn.y, pauseBtn.w, pauseBtn.h)
+
+        // Compact active buff HUD chips (background + progress bar)
+        var chipX = 16f
+        if (engine.expandTimer > 0f) {
+            drawBuffChipFill(chipX, chipY, chipW, chipH, NeonBreakerPalette.POWERUP_EXPAND, engine.expandTimer / NeonBreakerEngine.EXPAND_DURATION)
+            chipX += chipW + chipGap
+        }
+        if (engine.laserTimer > 0f) {
+            drawBuffChipFill(chipX, chipY, chipW, chipH, NeonBreakerPalette.POWERUP_LASER, engine.laserTimer / NeonBreakerEngine.LASER_DURATION)
+            chipX += chipW + chipGap
+        }
+        if (engine.pierceTimer > 0f) {
+            drawBuffChipFill(chipX, chipY, chipW, chipH, NeonBreakerPalette.POWERUP_PIERCE, engine.pierceTimer / NeonBreakerEngine.PIERCE_DURATION)
+            chipX += chipW + chipGap
+        }
+        if (engine.shieldCharges > 0) {
+            drawBuffChipFill(chipX, chipY, chipW, chipH, NeonBreakerPalette.POWERUP_SHIELD, engine.shieldCharges.toFloat() / NeonBreakerEngine.SHIELD_MAX_CHARGES)
+        }
         shapes.end()
 
         shapes.begin(ShapeRenderer.ShapeType.Line)
         setHexColor(NeonBreakerPalette.BORDER_INTERACTIVE, 1f)
         shapes.rect(pauseBtn.x, pauseBtn.y, pauseBtn.w, pauseBtn.h)
+        chipX = 16f
+        if (engine.expandTimer > 0f) {
+            setHexColor(NeonBreakerPalette.POWERUP_EXPAND, 0.95f)
+            shapes.rect(chipX, chipY, chipW, chipH)
+            chipX += chipW + chipGap
+        }
+        if (engine.laserTimer > 0f) {
+            setHexColor(NeonBreakerPalette.POWERUP_LASER, 0.95f)
+            shapes.rect(chipX, chipY, chipW, chipH)
+            chipX += chipW + chipGap
+        }
+        if (engine.pierceTimer > 0f) {
+            setHexColor(NeonBreakerPalette.POWERUP_PIERCE, 0.95f)
+            shapes.rect(chipX, chipY, chipW, chipH)
+            chipX += chipW + chipGap
+        }
+        if (engine.shieldCharges > 0) {
+            setHexColor(NeonBreakerPalette.POWERUP_SHIELD, 0.95f)
+            shapes.rect(chipX, chipY, chipW, chipH)
+        }
         if (layoutMetrics.visibleLeft < -1f) {
             setHexColor(NeonBreakerPalette.BORDER_SUBTLE, 0.9f)
             shapes.line(0f, 828f, 0f, 960f)
@@ -743,11 +1111,33 @@ class NeonBreakerGdxGame(
         shapes.end()
 
         batch.begin()
-        val comboTxt = if (engine.combo > 1) " x${engine.combo}" else ""
-        drawLeftText("SCORE ${engine.score}$comboTxt", 16f, 912f, 1.32f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawLeftText("WAVE ${engine.wave}", 16f, 870f, 1.08f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawLeftText("LIVES ${engine.lives}", 126f, 870f, 1.08f, setScratchHex(NeonBreakerPalette.ACCENT_DANGER))
-        drawLeftText("BEST ${engine.highScore}", 232f, 870f, 1.08f, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
+        drawLeftText(cachedScoreText, 16f, 942f, 1.32f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawLeftText(cachedWaveText, 16f, 904f, 1.08f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawLeftText(cachedLivesText, 126f, 904f, 1.08f, setScratchHex(NeonBreakerPalette.ACCENT_DANGER))
+        drawLeftText(cachedBestText, 232f, 904f, 1.08f, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
+
+        // Compact active buff chip labels (precomputed zero-allocation strings)
+        chipX = 16f
+        val chipCenterY = chipY + chipH * 0.5f + 2.4f
+        if (engine.expandTimer > 0f) {
+            val sec = ceil(engine.expandTimer.toDouble()).toInt().coerceIn(0, EXPAND_HUD_LABELS.lastIndex)
+            drawCenteredText(EXPAND_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_EXPAND))
+            chipX += chipW + chipGap
+        }
+        if (engine.laserTimer > 0f) {
+            val sec = ceil(engine.laserTimer.toDouble()).toInt().coerceIn(0, LASER_HUD_LABELS.lastIndex)
+            drawCenteredText(LASER_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_LASER))
+            chipX += chipW + chipGap
+        }
+        if (engine.pierceTimer > 0f) {
+            val sec = ceil(engine.pierceTimer.toDouble()).toInt().coerceIn(0, PIERCE_HUD_LABELS.lastIndex)
+            drawCenteredText(PIERCE_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_PIERCE))
+            chipX += chipW + chipGap
+        }
+        if (engine.shieldCharges > 0) {
+            val idx = engine.shieldCharges.coerceIn(0, SHIELD_HUD_LABELS.lastIndex)
+            drawCenteredText(SHIELD_HUD_LABELS[idx], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_SHIELD))
+        }
 
         val pauseLabel = if (engine.state == GameState.PAUSED) "RESUME" else "PAUSE"
         drawCenteredText(
@@ -758,6 +1148,14 @@ class NeonBreakerGdxGame(
             setScratchHex(NeonBreakerPalette.TEXT_PRIMARY),
         )
         batch.end()
+    }
+
+    private fun drawBuffChipFill(x: Float, y: Float, w: Float, h: Float, accentRgb: Int, progress: Float) {
+        setHexColor(NeonBreakerPalette.SURFACE_ELEVATED, 1f)
+        shapes.rect(x, y, w, h)
+        val clamped = progress.coerceIn(0f, 1f)
+        setHexColor(accentRgb, 0.90f)
+        shapes.rect(x + 1f, y + 1f, (w - 2f) * clamped, 3.5f)
     }
 
     private fun drawOverlay() {
@@ -824,8 +1222,8 @@ class NeonBreakerGdxGame(
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
         drawCenteredText(appTitleUpper, cx, 696f, 2.05f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("Drag the paddle. Break every brick.", cx, 638f, 1.12f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("Hit gold +2 bricks for multi-ball.", cx, 602f, 1.02f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("Break bricks & catch falling power-ups.", cx, 638f, 1.06f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("+2 Multiball, TNT, Wide, Laser, Pierce & Shield.", cx, 602f, 0.94f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         if (engine.highScore > 0 || engine.allTimeBestCombo > 0) {
             drawCenteredText(
                 "BEST: ${engine.highScore}  |  COMBO: x${engine.allTimeBestCombo}",

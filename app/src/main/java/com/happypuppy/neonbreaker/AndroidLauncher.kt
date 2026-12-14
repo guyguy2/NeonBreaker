@@ -57,6 +57,8 @@ class AndroidLauncher : AndroidApplication() {
             // See class KDoc for the useImmersiveMode decision.
             useImmersiveMode = true
         }
+        val debugWave = if (BuildConfig.DEBUG) intent?.getIntExtra("debug_wave", 0) ?: 0 else 0
+        val debugBuffs = if (BuildConfig.DEBUG) intent?.getStringExtra("debug_buffs").orEmpty() else ""
         game = NeonBreakerGdxGame(
             buildInfo = readAppBuildInfo(),
             onRateApp = ::openPlayStore,
@@ -64,6 +66,8 @@ class AndroidLauncher : AndroidApplication() {
             onPrivacyPolicy = ::openPrivacyPolicy,
             onFirstFrameRendered = { firstFrameRendered = true },
             onUpdateGestureExclusion = ::applySystemGestureExclusion,
+            debugPreviewWave = debugWave,
+            debugPreviewBuffs = debugBuffs,
         )
         initialize(game, config)
         installWindowInsetsObserver()

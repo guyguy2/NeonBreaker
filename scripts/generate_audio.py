@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Clean-room procedural audio generator for Neon Breaker.
 
-Synthesizes 9 Neon Synthwave / Retro Arcade SFX and 1 seamlessly looping
+Synthesizes 14 Neon Synthwave / Retro Arcade SFX and 1 seamlessly looping
 8-bar BGM track in 22050 Hz, 16-bit signed mono PCM WAV format.
 
 Usage:
@@ -510,6 +510,151 @@ def synth_ui_tap(rng: np.random.Generator) -> np.ndarray:
     return finalize_sfx(blip, drive=1.5, fade_in_ms=1.5, fade_out_ms=8.0)
 
 
+def synth_laser_fire(rng: np.random.Generator) -> np.ndarray:
+    """~85 ms: Crisp neon twin-turret synth laser pew (1680 -> 340 Hz sweep)."""
+    dur = 0.085
+    n = int(round(dur * SR))
+    t = np.arange(n, dtype=np.float64) / SR
+
+    f = 340.0 + 1340.0 * np.exp(-t / 0.022)
+    p = phase_from_freq(f, n)
+    beam = (
+        0.58 * bandlimited_pulse(p, 1680.0, duty=0.30, max_harmonics=8)
+        + 0.42 * bandlimited_saw(p, 1680.0, max_harmonics=8)
+        + 0.28 * np.sin(p * 2.0) * np.exp(-t / 0.018)
+    )
+    beam = butter_filter(beam, 4800.0, "lowpass", order=3)
+    beam *= (1.0 - np.exp(-t / 0.0018)) * np.exp(-t / 0.028)
+
+    snap = butter_filter(rng.standard_normal(n), (2200.0, 6200.0), "bandpass", order=2)
+    snap *= np.exp(-t / 0.004)
+
+    mix = 0.90 * beam + 0.26 * snap
+    return finalize_sfx(mix, drive=2.0, fade_in_ms=1.0, fade_out_ms=10.0)
+
+
+def synth_explosion(rng: np.random.Generator) -> np.ndarray:
+    """~310 ms: Punchy neon arcade detonation (sub boom + crackle burst + crunch)."""
+    dur = 0.310
+    n = int(round(dur * SR))
+    t = np.arange(n, dtype=np.float64) / SR
+
+    # Deep sub-bass pitch drop 155 -> 38 Hz
+    sub_f = 38.0 + 117.0 * np.exp(-t / 0.036)
+    sub_p = phase_from_freq(sub_f, n)
+    sub = (0.85 * np.sin(sub_p) + 0.35 * bandlimited_tri(sub_p, 160.0)) * np.exp(-t / 0.115)
+
+    # Mid-band synth crunch
+    mid_f = 92.0 + 260.0 * np.exp(-t / 0.028)
+    mid_p = phase_from_freq(mid_f, n)
+    crunch = bandlimited_saw(mid_p, 360.0, max_harmonics=10)
+    crunch = butter_filter(crunch, 1400.0, "lowpass", order=3) * np.exp(-t / 0.068)
+
+    # Filtered detonation noise roar + bright debris crackle
+    noise = rng.standard_normal(n)
+    roar = butter_filter(noise, (160.0, 2600.0), "bandpass", order=3)
+    roar *= (0.70 * np.exp(-t / 0.055) + 0.45 * np.exp(-t / 0.125))
+    crackle = butter_filter(rng.standard_normal(n), (2800.0, 7200.0), "bandpass", order=2)
+    crackle *= np.exp(-t / 0.030)
+
+    mix = 0.95 * sub + 0.60 * crunch + 0.85 * roar + 0.42 * crackle
+    return finalize_sfx(mix, drive=2.4, fade_in_ms=1.5, fade_out_ms=34.0)
+
+
+def synth_powerup_pickup(rng: np.random.Generator) -> np.ndarray:
+    """~230 ms: Bright ascending arcade synth shimmer (G5-B5-D6-G6)."""
+    del rng
+    dur = 0.230
+    n = int(round(dur * SR))
+    buf = np.zeros(n, dtype=np.float64)
+
+    notes = [
+        (0.000, 79, 0.080, 0.65),
+        (0.042, 83, 0.085, 0.72),
+        (0.084, 86, 0.095, 0.80),
+        (0.126, 91, 0.105, 0.92),
+    ]
+    for onset_s, midi, ndur, amp in notes:
+        idx = int(round(onset_s * SR))
+        m = min(n - idx, int(round(ndur * SR)))
+        if m <= 4:
+            continue
+        t = np.arange(m, dtype=np.float64) / SR
+        f = midi_to_hz(midi)
+        p1 = phase_from_freq(f, m)
+        p2 = phase_from_freq(f * 1.005, m)
+        osc = (
+            0.52 * bandlimited_tri(p1, f, max_harmonics=6)
+            + 0.36 * bandlimited_pulse(p2, f * 1.005, duty=0.35, max_harmonics=8)
+            + 0.24 * np.sin(2.0 * p1) * np.exp(-t / 0.032)
+        )
+        env = (1.0 - np.exp(-t / 0.0025)) * np.exp(-t / (ndur * 0.62))
+        add_at(buf, osc * env, idx, gain=amp)
+
+    buf = butter_filter(buf, 7200.0, "lowpass", order=3)
+    return finalize_sfx(buf, drive=1.8, fade_in_ms=1.5, fade_out_ms=18.0)
+
+
+def synth_shield_bounce(rng: np.random.Generator) -> np.ndarray:
+    """~175 ms: Resonant energy-barrier deflection (upward harmonic swell + ping)."""
+    dur = 0.175
+    n = int(round(dur * SR))
+    t = np.arange(n, dtype=np.float64) / SR
+
+    f_main = 280.0 + 360.0 * (1.0 - np.exp(-t / 0.034))
+    p_main = phase_from_freq(f_main, n)
+    p_fifth = phase_from_freq(f_main * 1.5, n)
+    barrier = (
+        0.64 * np.sin(p_main)
+        + 0.36 * bandlimited_tri(p_fifth, 960.0, max_harmonics=6)
+        + 0.22 * np.sin(p_main * 3.0) * np.exp(-t / 0.040)
+    )
+    barrier *= (1.0 - np.exp(-t / 0.003)) * np.exp(-t / 0.068)
+
+    # Crystalline force-field spark transient
+    spark = butter_filter(rng.standard_normal(n), (2600.0, 6800.0), "bandpass", order=3)
+    spark *= np.exp(-t / 0.012)
+
+    mix = 0.90 * barrier + 0.30 * spark
+    return finalize_sfx(mix, drive=1.8, fade_in_ms=1.5, fade_out_ms=20.0)
+
+
+def synth_extra_life(rng: np.random.Generator) -> np.ndarray:
+    """~480 ms: Celebratory 1-UP arcade chime (E5-G5-E6-C6-D6-G6)."""
+    del rng
+    dur = 0.480
+    n = int(round(dur * SR))
+    buf = np.zeros(n, dtype=np.float64)
+
+    notes = [
+        (0.000, 76, 0.075, 0.68),
+        (0.065, 79, 0.075, 0.72),
+        (0.130, 88, 0.080, 0.80),
+        (0.195, 84, 0.080, 0.78),
+        (0.260, 86, 0.085, 0.82),
+        (0.325, 91, 0.155, 0.95),
+    ]
+    for onset_s, midi, ndur, amp in notes:
+        idx = int(round(onset_s * SR))
+        m = min(n - idx, int(round(ndur * SR)))
+        if m <= 4:
+            continue
+        t = np.arange(m, dtype=np.float64) / SR
+        f = midi_to_hz(midi)
+        p1 = phase_from_freq(f, m)
+        p2 = phase_from_freq(f * 1.004, m)
+        osc = (
+            0.50 * bandlimited_pulse(p1, f, duty=0.38, max_harmonics=9)
+            + 0.36 * bandlimited_tri(p2, f, max_harmonics=6)
+            + 0.22 * np.sin(2.0 * p1) * np.exp(-t / 0.045)
+        )
+        env = (1.0 - np.exp(-t / 0.0025)) * np.exp(-t / (ndur * 0.70))
+        add_at(buf, osc * env, idx, gain=amp)
+
+    buf = butter_filter(buf, 7000.0, "lowpass", order=3)
+    return finalize_sfx(buf, drive=1.8, fade_in_ms=1.8, fade_out_ms=26.0)
+
+
 # ---------------------------------------------------------------------------
 # Seamlessly Looping 8-Bar Synthwave BGM (144 BPM, 294000 samples)
 # ---------------------------------------------------------------------------
@@ -747,22 +892,28 @@ def synth_neon_pulse_bgm(rng: np.random.Generator) -> tuple[np.ndarray, dict[str
 
 def main() -> None:
     rng = np.random.default_rng(SEED)
+    powerup_rng = np.random.default_rng(SEED + 143)
 
     sfx_generators = [
-        ("paddle_hit.wav", synth_paddle_hit),
-        ("brick_hit.wav", synth_brick_hit),
-        ("armored_brick_hit.wav", synth_armored_brick_hit),
-        ("brick_break.wav", synth_brick_break),
-        ("multiball.wav", synth_multiball),
-        ("life_lost.wav", synth_life_lost),
-        ("wave_clear.wav", synth_wave_clear),
-        ("game_over.wav", synth_game_over),
-        ("ui_tap.wav", synth_ui_tap),
+        ("paddle_hit.wav", synth_paddle_hit, rng),
+        ("brick_hit.wav", synth_brick_hit, rng),
+        ("armored_brick_hit.wav", synth_armored_brick_hit, rng),
+        ("brick_break.wav", synth_brick_break, rng),
+        ("multiball.wav", synth_multiball, rng),
+        ("life_lost.wav", synth_life_lost, rng),
+        ("wave_clear.wav", synth_wave_clear, rng),
+        ("game_over.wav", synth_game_over, rng),
+        ("ui_tap.wav", synth_ui_tap, rng),
+        ("laser_fire.wav", synth_laser_fire, powerup_rng),
+        ("explosion.wav", synth_explosion, powerup_rng),
+        ("powerup_pickup.wav", synth_powerup_pickup, powerup_rng),
+        ("shield_bounce.wav", synth_shield_bounce, powerup_rng),
+        ("extra_life.wav", synth_extra_life, powerup_rng),
     ]
 
     print(f"Generating Neon Breaker audio ({SR} Hz, 16-bit mono PCM)...")
-    for filename, fn in sfx_generators:
-        samples = fn(rng)
+    for filename, fn, gen_rng in sfx_generators:
+        samples = fn(gen_rng)
         out_path = SFX_DIR / filename
         nbytes = write_wav_mono16(out_path, samples)
         dur_ms = len(samples) / SR * 1000.0

@@ -34,9 +34,10 @@ class NeonBreakerAudioController(
     private val backend: NeonBreakerAudioBackend,
     private val rng: Random = Random(42),
 ) {
-    private val loadedSounds = HashSet<String>(16)
-    private val lastPlayedMs = HashMap<String, Long>(16)
+    private val loadedSounds = HashSet<String>(24)
+    private val lastPlayedMs = HashMap<String, Long>(24)
     private var lastBrickHapticMs: Long = Long.MIN_VALUE / 4
+    private var lastSpecialHapticMs: Long = Long.MIN_VALUE / 4
 
     private var musicLoaded: Boolean = false
     private var musicState: MusicPlaybackState = MusicPlaybackState.STOPPED
@@ -144,9 +145,11 @@ class NeonBreakerAudioController(
                     )
                 }
                 is NeonBreakerEvent.BrickBroken -> {
+                    val isInstantSpecial =
+                        ev.brickType == BrickType.MULTIBALL || ev.brickType == BrickType.EXPLOSIVE
                     play(
                         name = SFX_BRICK_BREAK,
-                        volume = if (ev.multiball) 0.72f else 0.76f,
+                        volume = if (isInstantSpecial) 0.72f else 0.76f,
                         cooldownMs = 40L,
                         basePitch = 1.0f + (ev.combo.coerceIn(1, 6) - 1) * 0.03f,
                         pitchJitter = 0.05f,
@@ -163,6 +166,60 @@ class NeonBreakerAudioController(
                         pitchJitter = 0f,
                         pan = worldXToPan(ev.x),
                     )
+                }
+                is NeonBreakerEvent.ExplosionTriggered -> {
+                    play(
+                        name = SFX_EXPLOSION,
+                        volume = 0.96f,
+                        cooldownMs = 70L,
+                        basePitch = (1.0f + ev.chainDepth * 0.06f).coerceAtMost(1.30f),
+                        pitchJitter = 0.03f,
+                        pan = worldXToPan(ev.x),
+                    )
+                    vibrateSpecial(HAPTIC_EXPLOSION_MS, HAPTIC_EXPLOSION_AMPLITUDE)
+                }
+                is NeonBreakerEvent.LaserFired -> {
+                    play(
+                        name = SFX_LASER_FIRE,
+                        volume = 0.62f,
+                        cooldownMs = 80L,
+                        basePitch = 1.0f,
+                        pitchJitter = 0.04f,
+                        pan = worldXToPan(ev.x),
+                    )
+                }
+                is NeonBreakerEvent.PowerUpCollected -> {
+                    if (ev.type == PowerUpType.EXTRA_LIFE) {
+                        play(
+                            name = SFX_EXTRA_LIFE,
+                            volume = 0.95f,
+                            cooldownMs = 120L,
+                            basePitch = 1.0f,
+                            pitchJitter = 0f,
+                            pan = worldXToPan(ev.x),
+                        )
+                    } else {
+                        play(
+                            name = SFX_POWERUP_PICKUP,
+                            volume = 0.92f,
+                            cooldownMs = 60L,
+                            basePitch = 1.0f,
+                            pitchJitter = 0.02f,
+                            pan = worldXToPan(ev.x),
+                        )
+                    }
+                    vibrateSpecial(HAPTIC_POWERUP_MS, HAPTIC_POWERUP_AMPLITUDE)
+                }
+                is NeonBreakerEvent.ShieldBounce -> {
+                    play(
+                        name = SFX_SHIELD_BOUNCE,
+                        volume = 0.90f,
+                        cooldownMs = 60L,
+                        basePitch = if (ev.remainingCharges == 0) 0.92f else 1.04f,
+                        pitchJitter = 0.02f,
+                        pan = worldXToPan(ev.x),
+                    )
+                    vibrateSpecial(HAPTIC_POWERUP_MS, HAPTIC_POWERUP_AMPLITUDE)
                 }
                 is NeonBreakerEvent.WaveCleared -> {
                     play(
@@ -271,6 +328,14 @@ class NeonBreakerAudioController(
         backend.vibrate(HAPTIC_BRICK_BREAK_MS, HAPTIC_BRICK_BREAK_AMPLITUDE)
     }
 
+    private fun vibrateSpecial(ms: Int, amplitude: Int) {
+        if (!hapticsEnabled || appPaused) return
+        val now = backend.nowMs()
+        if (now - lastSpecialHapticMs < HAPTIC_SPECIAL_COOLDOWN_MS) return
+        lastSpecialHapticMs = now
+        backend.vibrate(ms, amplitude)
+    }
+
     private fun vibrateLifeLost() {
         if (!hapticsEnabled || appPaused) return
         backend.vibrate(HAPTIC_LIFE_LOST_MS, HAPTIC_LIFE_LOST_AMPLITUDE)
@@ -282,6 +347,11 @@ class NeonBreakerAudioController(
         const val SFX_ARMORED_BRICK_HIT = "armored_brick_hit"
         const val SFX_BRICK_BREAK = "brick_break"
         const val SFX_MULTIBALL = "multiball"
+        const val SFX_EXPLOSION = "explosion"
+        const val SFX_LASER_FIRE = "laser_fire"
+        const val SFX_POWERUP_PICKUP = "powerup_pickup"
+        const val SFX_SHIELD_BOUNCE = "shield_bounce"
+        const val SFX_EXTRA_LIFE = "extra_life"
         const val SFX_LIFE_LOST = "life_lost"
         const val SFX_WAVE_CLEAR = "wave_clear"
         const val SFX_GAME_OVER = "game_over"
@@ -293,6 +363,11 @@ class NeonBreakerAudioController(
             SFX_ARMORED_BRICK_HIT,
             SFX_BRICK_BREAK,
             SFX_MULTIBALL,
+            SFX_EXPLOSION,
+            SFX_LASER_FIRE,
+            SFX_POWERUP_PICKUP,
+            SFX_SHIELD_BOUNCE,
+            SFX_EXTRA_LIFE,
             SFX_LIFE_LOST,
             SFX_WAVE_CLEAR,
             SFX_GAME_OVER,
@@ -305,6 +380,12 @@ class NeonBreakerAudioController(
         const val HAPTIC_BRICK_BREAK_MS = 14
         const val HAPTIC_BRICK_BREAK_AMPLITUDE = 72
         const val HAPTIC_BRICK_BREAK_COOLDOWN_MS = 45L
+
+        const val HAPTIC_POWERUP_MS = 18
+        const val HAPTIC_POWERUP_AMPLITUDE = 96
+        const val HAPTIC_EXPLOSION_MS = 24
+        const val HAPTIC_EXPLOSION_AMPLITUDE = 115
+        const val HAPTIC_SPECIAL_COOLDOWN_MS = 50L
 
         const val HAPTIC_LIFE_LOST_MS = 38
         const val HAPTIC_LIFE_LOST_AMPLITUDE = 145
