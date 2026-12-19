@@ -1,5 +1,7 @@
 Neon Breaker is a crisp, fast-paced neon brick breaker built for instant portrait arcade play on Android. Glide your paddle smoothly across an edge-to-edge starfield, launch docked energy balls into glowing 7x5 waves, and chain high-multiplier combos while keeping multi-ball volleys alive.
 
+100% offline-first and ad-free - no ads, no accounts, and no internet required.
+
 ARCADE GAMEPLAY
 - Responsive Touch Controls: Drag anywhere across the playfield to steer the paddle smoothly, and launch docked balls on your timing whenever a ball resets onto the paddle.
 - Escalating 7x5 Waves: Clear full neon formations for a 500-point wave bonus as ball speed ramps up and extra armored rows join the grid.
