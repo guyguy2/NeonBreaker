@@ -22,11 +22,8 @@ Repo-specific contract for **Neon Breaker**. Workspace rules in [../AGENTS.md](.
 ## Release
 - CI/CD alias `neonbreaker` in `/Users/guy/dev/android/cicd/apps.json`; state in `/Users/guy/dev/android/cicd/app-state.md`.
 
-## Known gaps (before Play)
-- No upload keystore, Play Console app, or `play_app_id` yet (owner-gated).
+## Play & Signing Status
+- Play Console app ID `4973566837450043136` is registered in `cicd/apps.json`; upload signing is wired via local gitignored `keystore.properties` and macOS Keychain (never log or commit secret values). See `/Users/guy/dev/android/cicd/app-state.md` for live track state.
 
-## Agent Execution
-
-- Use subagents (`invoke_subagent`, `run_workflow`, `/swarm`) and/or Rex panes running separate `agy` instances (`rex split` / `rex window new ... -- agy -i "..."` or `agy -p "..."`) as needed when parallelism, context isolation, or a live monitorable session makes sense. Skip delegation for trivial edits; isolate concurrent writers via `workspace: "share"` or `git worktree add`, and follow `/Users/guy/dev/android/AGENTS.md` (Section 4) and `android-orchestration`.
-- Prompt the user **one decision or action at a time** (multiple choice via `ask_question` when available, with `(Recommended)` first and a brief reason; see `/Users/guy/dev/android/AGENTS.md` Section 5).
-- **UI Controls:** Prefer clear, recognizable icons over text labels in buttons, toolbars, and compact controls whenever the meaning is obvious (pair icon-only controls with localized `contentDescription`, tooltips where helpful, and `>= 48.dp` touch targets; keep concise text only when an icon alone would be ambiguous).
+## Agent Execution & Workflow
+- Follow [../AGENTS.md](../AGENTS.md) (`games/AGENTS.md`) and `/Users/guy/dev/android/AGENTS.md` for orchestration, model floors, one-at-a-time prompting, icons-over-text controls, and feature/bug/release workflows.
