@@ -1452,11 +1452,16 @@ class NeonBreakerGdxGame(
         drawCenteredText(appTitleUpper, cx, 666f, 1.75f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         drawCenteredText(formattedVersion, cx, 626f, 1.08f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         drawCenteredText("Happy Puppy Apps", cx, 594f, 1.12f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        val trustText = "Offline - Ad-free - No data collected"
+        val trustMaxW = pill.w - 24f
+        font.data.setScale(0.90f)
+        layout.setText(font, trustText)
+        val trustScale = if (layout.width > trustMaxW && layout.width > 0f) 0.90f * (trustMaxW / layout.width) else 0.90f
         drawCenteredText(
-            "Offline, no ads, no data collected",
+            trustText,
             pill.centerX,
             pill.centerY,
-            0.96f,
+            trustScale,
             setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS),
         )
         drawCenteredText("MIT License - Open Source", cx, 498f, 1.0f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))

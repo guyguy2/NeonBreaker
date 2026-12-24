@@ -205,7 +205,7 @@ class MenuUiController {
 
         // About modal (ABOUT)
         val aboutCardRect = RectF(42f, 88f, 456f, 784f)
-        val aboutTrustPillRect = RectF(70f, 530f, 400f, 40f)
+        val aboutTrustPillRect = RectF(62f, 530f, 416f, 40f)
         val aboutRateBtn = RectF(66f, 396f, 196f, 72f)
         val aboutShareBtn = RectF(278f, 396f, 196f, 72f)
         val aboutPrivacyBtn = RectF(66f, 306f, 408f, 72f)
