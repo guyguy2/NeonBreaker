@@ -189,7 +189,7 @@ class MenuUiController {
         if (containsTarget(aboutRateBtn, x, y, minHit)) return MenuAction.RateApp
         if (containsTarget(aboutShareBtn, x, y, minHit)) return MenuAction.ShareApp
         if (containsTarget(aboutPrivacyBtn, x, y, minHit)) return MenuAction.OpenPrivacyPolicy
-        if (containsTarget(aboutCloseBtn, x, y, minHit) || !contains(aboutCardRect, x, y)) {
+        if (containsTarget(aboutCloseXBtn, x, y, minHit) || containsTarget(aboutCloseBtn, x, y, minHit) || !contains(aboutCardRect, x, y)) {
             overlay = aboutReturnTarget
             return MenuAction.None
         }
@@ -218,7 +218,7 @@ class MenuUiController {
             overlay = OverlayScreen.ABOUT
             return MenuAction.None
         }
-        if (containsTarget(settingsDoneBtn, x, y, minHit) || !contains(settingsCardRect, x, y)) {
+        if (containsTarget(settingsCloseXBtn, x, y, minHit) || containsTarget(settingsDoneBtn, x, y, minHit) || !contains(settingsCardRect, x, y)) {
             overlay = OverlayScreen.NONE
             return MenuAction.None
         }
@@ -268,8 +268,8 @@ class MenuUiController {
         const val MIN_BUTTON_SPACING_WORLD = 14f
         const val MAX_HIT_SLOP_WORLD = 6.5f
 
-        // HUD Pause button (active during PLAYING / PAUSED when overlay == NONE)
-        val pauseBtnRect = RectF(402f, 850f, 122f, 72f)
+        // HUD Pause button (active during PLAYING / PAUSED when overlay == NONE; icon-only 72x72)
+        val pauseBtnRect = RectF(452f, 850f, 72f, 72f)
 
         // Title Menu card (READY, NONE)
         val titleCardRect = RectF(42f, 206f, 456f, 544f)
@@ -279,6 +279,7 @@ class MenuUiController {
 
         // Settings modal (SETTINGS)
         val settingsCardRect = RectF(42f, 166f, 456f, 662f)
+        val settingsCloseXBtn = RectF(416f, 746f, 72f, 72f)
         val settingsSoundBtn = RectF(66f, 650f, 196f, 72f)
         val settingsHapticsBtn = RectF(278f, 650f, 196f, 72f)
         val settingsReducedMotionBtn = RectF(66f, 526f, 408f, 72f)
@@ -293,6 +294,7 @@ class MenuUiController {
 
         // About modal (ABOUT)
         val aboutCardRect = RectF(42f, 88f, 456f, 784f)
+        val aboutCloseXBtn = RectF(416f, 790f, 72f, 72f)
         val aboutTrustPillRect = RectF(62f, 530f, 416f, 40f)
         val aboutRateBtn = RectF(66f, 396f, 196f, 72f)
         val aboutShareBtn = RectF(278f, 396f, 196f, 72f)
@@ -332,6 +334,7 @@ class MenuUiController {
             titlePlayBtn,
             titleSettingsBtn,
             titleAboutBtn,
+            settingsCloseXBtn,
             settingsSoundBtn,
             settingsHapticsBtn,
             settingsReducedMotionBtn,
@@ -340,6 +343,7 @@ class MenuUiController {
             settingsDoneBtn,
             confirmCancelBtn,
             confirmResetBtn,
+            aboutCloseXBtn,
             aboutRateBtn,
             aboutShareBtn,
             aboutPrivacyBtn,

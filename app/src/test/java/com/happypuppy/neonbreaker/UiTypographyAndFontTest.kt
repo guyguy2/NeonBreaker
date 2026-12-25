@@ -290,25 +290,25 @@ class UiTypographyAndFontTest {
         val aboutBtn = MenuUiController.settingsAboutBtn
         val doneBtn = MenuUiController.settingsDoneBtn
 
-        for ((btn, label, pipRightOffset) in listOf(
-            Triple(soundBtn, "SOUND: OFF", 24f),
-            Triple(soundBtn, "SOUND: ON", 24f),
-            Triple(hapticsBtn, "HAPTICS: OFF", 24f),
-            Triple(hapticsBtn, "HAPTICS: ON", 24f),
+        for ((btn, label, iconRightOffset) in listOf(
+            Triple(soundBtn, "SOUND: OFF", 32f),
+            Triple(soundBtn, "SOUND: ON", 32f),
+            Triple(hapticsBtn, "HAPTICS: OFF", 30f),
+            Triple(hapticsBtn, "HAPTICS: ON", 30f),
         )) {
             val w = textWidth(label, UiTypography.SETTINGS_TOGGLE_BUTTON)
-            val textLeft = (btn.centerX + 8f) - w * 0.5f
-            val textRight = (btn.centerX + 8f) + w * 0.5f
-            assertTrue("'$label' left ($textLeft) must clear toggle pip (${btn.x + pipRightOffset})", textLeft >= btn.x + pipRightOffset + 10f)
-            assertTrue("'$label' right ($textRight) must clear button right (${btn.right})", textRight <= btn.right - 10f)
+            val textLeft = (btn.centerX + 12f) - w * 0.5f
+            val textRight = (btn.centerX + 12f) + w * 0.5f
+            assertTrue("'$label' left ($textLeft) must clear icon (${btn.x + iconRightOffset})", textLeft >= btn.x + iconRightOffset + 4f)
+            assertTrue("'$label' right ($textRight) must clear button right (${btn.right})", textRight <= btn.right - 8f)
             assertTrue("'$label' height must fit button", capHeight(UiTypography.SETTINGS_TOGGLE_BUTTON) <= btn.h - 20f)
         }
 
         for (label in listOf("REDUCED MOTION: ON", "REDUCED MOTION: OFF", "REDUCED MOTION: SYSTEM")) {
             val w = textWidth(label, UiTypography.MENU_BUTTON)
-            val textLeft = (reducedBtn.centerX + 8f) - w * 0.5f
-            val textRight = (reducedBtn.centerX + 8f) + w * 0.5f
-            assertTrue("'$label' left ($textLeft) must clear toggle pip (${reducedBtn.x + 28f})", textLeft >= reducedBtn.x + 28f + 16f)
+            val textLeft = (reducedBtn.centerX + 12f) - w * 0.5f
+            val textRight = (reducedBtn.centerX + 12f) + w * 0.5f
+            assertTrue("'$label' left ($textLeft) must leave space for motion icon", textLeft >= reducedBtn.x + 36f)
             assertTrue("'$label' right ($textRight) must clear button right (${reducedBtn.right})", textRight <= reducedBtn.right - 16f)
         }
 
@@ -332,8 +332,6 @@ class UiTypographyAndFontTest {
             Triple(MenuUiController.pauseMainMenuBtn, "MAIN MENU", UiTypography.MENU_BUTTON),
             Triple(MenuUiController.gameOverPlayAgainBtn, "PLAY AGAIN", UiTypography.PRIMARY_CTA),
             Triple(MenuUiController.gameOverMainMenuBtn, "MAIN MENU", UiTypography.MENU_BUTTON),
-            Triple(MenuUiController.pauseBtnRect, "PAUSE", UiTypography.HUD_PAUSE_BUTTON),
-            Triple(MenuUiController.pauseBtnRect, "RESUME", UiTypography.HUD_PAUSE_BUTTON),
         )) {
             val w = textWidth(label, scale)
             assertTrue("'$label' ($w) must fit button width (${btn.w}) with margin", w + 24f <= btn.w)

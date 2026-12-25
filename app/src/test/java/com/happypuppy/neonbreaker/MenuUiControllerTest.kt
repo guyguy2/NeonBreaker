@@ -272,7 +272,7 @@ class MenuUiControllerTest {
     @Test
     fun allInteractiveTargetsMeetTouchSizeWorldBoundsAndModalSpacingInvariants() {
         val rects = MenuUiController.allInteractiveRects()
-        assertEquals(22, rects.size)
+        assertEquals(24, rects.size)
         for (rect in rects) {
             assertTrue(
                 "Target width ${rect.w} < ${MenuUiController.MIN_TOUCH_TARGET_WORLD}: $rect",
@@ -293,6 +293,7 @@ class MenuUiControllerTest {
                 MenuUiController.titleAboutBtn,
             ),
             MenuUiController.settingsCardRect to listOf(
+                MenuUiController.settingsCloseXBtn,
                 MenuUiController.settingsSoundBtn,
                 MenuUiController.settingsHapticsBtn,
                 MenuUiController.settingsReducedMotionBtn,
@@ -305,6 +306,7 @@ class MenuUiControllerTest {
                 MenuUiController.confirmResetBtn,
             ),
             MenuUiController.aboutCardRect to listOf(
+                MenuUiController.aboutCloseXBtn,
                 MenuUiController.aboutRateBtn,
                 MenuUiController.aboutShareBtn,
                 MenuUiController.aboutPrivacyBtn,

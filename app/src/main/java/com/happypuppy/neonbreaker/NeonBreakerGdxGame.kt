@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
+import com.happypuppy.neonbreaker.ui.NeonUiIcons
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -1062,9 +1063,15 @@ class NeonBreakerGdxGame(
         setHexColor(NeonBreakerPalette.ACCENT_PRIMARY, 0.55f)
         shapes.rect(0f, 828f, NeonBreakerEngine.WORLD_W, 2f)
 
-        // Pause button (>= 48dp equivalent touch target)
+        // Pause button (>= 48dp equivalent touch target, icon-only bars/play triangle)
         setHexColor(NeonBreakerPalette.SURFACE_ELEVATED, 1f)
         shapes.rect(pauseBtn.x, pauseBtn.y, pauseBtn.w, pauseBtn.h)
+        setScratchHex(NeonBreakerPalette.TEXT_PRIMARY)
+        if (engine.state == GameState.PAUSED) {
+            NeonUiIcons.drawPlayIcon(shapes, pauseBtn.centerX, pauseBtn.centerY, scratchColor, scale = 1.15f)
+        } else {
+            NeonUiIcons.drawPauseIcon(shapes, pauseBtn.centerX, pauseBtn.centerY, scratchColor, scale = 1.15f)
+        }
 
         // Compact active buff HUD chips (background + progress bar)
         var chipX = 16f
@@ -1144,14 +1151,6 @@ class NeonBreakerGdxGame(
             drawCenteredText(SHIELD_HUD_LABELS[idx], chipX + chipW * 0.5f, chipCenterY, UiTypography.HUD_BUFF_CHIP, setScratchHex(NeonBreakerPalette.POWERUP_SHIELD))
         }
 
-        val pauseLabel = if (engine.state == GameState.PAUSED) "RESUME" else "PAUSE"
-        drawCenteredText(
-            pauseLabel,
-            pauseBtn.centerX,
-            pauseBtn.centerY,
-            UiTypography.HUD_PAUSE_BUTTON,
-            setScratchHex(NeonBreakerPalette.TEXT_PRIMARY),
-        )
         batch.end()
     }
 
@@ -1241,15 +1240,29 @@ class NeonBreakerGdxGame(
             drawCenteredText("3 LIVES  |  COMBO UP TO x6", cx, 562f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
         }
         drawCenteredText("PLAY", playBtn.centerX, playBtn.centerY, UiTypography.PRIMARY_CTA_HERO, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
-        drawCenteredText("SETTINGS", settingsBtn.centerX, settingsBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("ABOUT", aboutBtn.centerX, aboutBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("SETTINGS", settingsBtn.centerX + 14f, settingsBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("ABOUT", aboutBtn.centerX + 14f, aboutBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         drawCenteredText(titleFooterText, cx, 290f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         drawCenteredText("Offline arcade - no ads", cx, 256f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         batch.end()
+
+        enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val fgColor = setScratchHex(NeonBreakerPalette.TEXT_PRIMARY)
+        val setBgColor = Color(
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 16) and 0xFF) / 255f,
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 8) and 0xFF) / 255f,
+            (NeonBreakerPalette.SURFACE_ELEVATED and 0xFF) / 255f,
+            1f,
+        )
+        NeonUiIcons.drawSettingsGearIcon(shapes, iconCenterX("SETTINGS", settingsBtn.centerX + 14f, UiTypography.MENU_BUTTON, 18f, 8f), settingsBtn.centerY, fgColor, setBgColor, scale = 0.80f)
+        NeonUiIcons.drawInfoIcon(shapes, iconCenterX("ABOUT", aboutBtn.centerX + 14f, UiTypography.MENU_BUTTON, 18f, 8f), aboutBtn.centerY, fgColor, setBgColor, scale = 0.78f)
+        shapes.end()
     }
 
     private fun drawSettingsOverlay() {
         val card = MenuUiController.settingsCardRect
+        val closeXBtn = MenuUiController.settingsCloseXBtn
         val soundBtn = MenuUiController.settingsSoundBtn
         val hapticsBtn = MenuUiController.settingsHapticsBtn
         val reducedBtn = MenuUiController.settingsReducedMotionBtn
@@ -1266,6 +1279,7 @@ class NeonBreakerGdxGame(
         setHexColor(NeonBreakerPalette.SURFACE_HUD, 0.96f)
         shapes.rect(card.x, card.y, card.w, card.h)
         setHexColor(NeonBreakerPalette.SURFACE_ELEVATED, 1f)
+        shapes.rect(closeXBtn.x, closeXBtn.y, closeXBtn.w, closeXBtn.h)
         shapes.rect(soundBtn.x, soundBtn.y, soundBtn.w, soundBtn.h)
         shapes.rect(hapticsBtn.x, hapticsBtn.y, hapticsBtn.w, hapticsBtn.h)
         shapes.rect(reducedBtn.x, reducedBtn.y, reducedBtn.w, reducedBtn.h)
@@ -1278,44 +1292,29 @@ class NeonBreakerGdxGame(
         shapes.rect(aboutBtn.x, aboutBtn.y, aboutBtn.w, aboutBtn.h)
         setHexColor(NeonBreakerPalette.BUTTON_PRIMARY, 1f)
         shapes.rect(doneBtn.x, doneBtn.y, doneBtn.w, doneBtn.h)
-
-        // Non-color-only toggle status pips (filled bright indicator when active)
-        if (settings.soundEnabled) {
-            setHexColor(NeonBreakerPalette.ACCENT_PRIMARY, 1f)
-            shapes.rect(soundBtn.x + 12f, soundBtn.centerY - 6f, 12f, 12f)
-        }
-        if (settings.hapticsEnabled) {
-            setHexColor(NeonBreakerPalette.ACCENT_PRIMARY, 1f)
-            shapes.rect(hapticsBtn.x + 12f, hapticsBtn.centerY - 6f, 12f, 12f)
-        }
-        if (reducedActive) {
-            setHexColor(NeonBreakerPalette.ACCENT_PRIMARY, 1f)
-            shapes.rect(reducedBtn.x + 16f, reducedBtn.centerY - 6f, 12f, 12f)
-        }
         shapes.end()
 
         shapes.begin(ShapeRenderer.ShapeType.Line)
         setHexColor(NeonBreakerPalette.ACCENT_PRIMARY, 1f)
         shapes.rect(card.x, card.y, card.w, card.h)
         shapes.rect(doneBtn.x, doneBtn.y, doneBtn.w, doneBtn.h)
+        setHexColor(NeonBreakerPalette.BORDER_INTERACTIVE, 1f)
+        shapes.rect(closeXBtn.x, closeXBtn.y, closeXBtn.w, closeXBtn.h)
         setHexColor(
             if (settings.soundEnabled) NeonBreakerPalette.ACCENT_PRIMARY else NeonBreakerPalette.BORDER_INTERACTIVE,
             1f,
         )
         shapes.rect(soundBtn.x, soundBtn.y, soundBtn.w, soundBtn.h)
-        shapes.rect(soundBtn.x + 12f, soundBtn.centerY - 6f, 12f, 12f)
         setHexColor(
             if (settings.hapticsEnabled) NeonBreakerPalette.ACCENT_PRIMARY else NeonBreakerPalette.BORDER_INTERACTIVE,
             1f,
         )
         shapes.rect(hapticsBtn.x, hapticsBtn.y, hapticsBtn.w, hapticsBtn.h)
-        shapes.rect(hapticsBtn.x + 12f, hapticsBtn.centerY - 6f, 12f, 12f)
         setHexColor(
             if (reducedActive) NeonBreakerPalette.ACCENT_PRIMARY else NeonBreakerPalette.BORDER_INTERACTIVE,
             1f,
         )
         shapes.rect(reducedBtn.x, reducedBtn.y, reducedBtn.w, reducedBtn.h)
-        shapes.rect(reducedBtn.x + 16f, reducedBtn.centerY - 6f, 12f, 12f)
         setHexColor(
             if (hasSavedRecords) NeonBreakerPalette.ACCENT_DANGER else NeonBreakerPalette.BORDER_INTERACTIVE,
             1f,
@@ -1331,9 +1330,9 @@ class NeonBreakerGdxGame(
         drawCenteredText("AUDIO & HAPTICS", cx, 744f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
 
         val soundLabel = if (settings.soundEnabled) "SOUND: ON" else "SOUND: OFF"
-        drawCenteredText(soundLabel, soundBtn.centerX + 8f, soundBtn.centerY, UiTypography.SETTINGS_TOGGLE_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(soundLabel, soundBtn.centerX + 12f, soundBtn.centerY, UiTypography.SETTINGS_TOGGLE_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         val hapticsLabel = if (settings.hapticsEnabled) "HAPTICS: ON" else "HAPTICS: OFF"
-        drawCenteredText(hapticsLabel, hapticsBtn.centerX + 8f, hapticsBtn.centerY, UiTypography.SETTINGS_TOGGLE_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(hapticsLabel, hapticsBtn.centerX + 12f, hapticsBtn.centerY, UiTypography.SETTINGS_TOGGLE_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
 
         drawCenteredText("ACCESSIBILITY & DATA", cx, 622f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
 
@@ -1342,7 +1341,7 @@ class NeonBreakerGdxGame(
             systemReduced -> "REDUCED MOTION: SYSTEM"
             else -> "REDUCED MOTION: OFF"
         }
-        drawCenteredText(reducedLabel, reducedBtn.centerX + 8f, reducedBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(reducedLabel, reducedBtn.centerX + 12f, reducedBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
 
         val reducedHint = if (systemReduced && !settings.reducedMotion) {
             "System reduced motion active"
@@ -1369,9 +1368,38 @@ class NeonBreakerGdxGame(
             )
         }
 
-        drawCenteredText("ABOUT & LINKS", aboutBtn.centerX, aboutBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("ABOUT & LINKS", aboutBtn.centerX + 14f, aboutBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         drawCenteredText("DONE", doneBtn.centerX, doneBtn.centerY, UiTypography.PRIMARY_CTA, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
         batch.end()
+
+        // Crisp vector icons on Settings buttons (Speaker/Haptics/Motion with muted slash when OFF, About i, Close X)
+        enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val iconOnColor = Color(
+            ((NeonBreakerPalette.ACCENT_PRIMARY shr 16) and 0xFF) / 255f,
+            ((NeonBreakerPalette.ACCENT_PRIMARY shr 8) and 0xFF) / 255f,
+            (NeonBreakerPalette.ACCENT_PRIMARY and 0xFF) / 255f,
+            1f,
+        )
+        val iconOffColor = Color(
+            ((NeonBreakerPalette.TEXT_SECONDARY shr 16) and 0xFF) / 255f,
+            ((NeonBreakerPalette.TEXT_SECONDARY shr 8) and 0xFF) / 255f,
+            (NeonBreakerPalette.TEXT_SECONDARY and 0xFF) / 255f,
+            1f,
+        )
+        val elevBg = Color(
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 16) and 0xFF) / 255f,
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 8) and 0xFF) / 255f,
+            (NeonBreakerPalette.SURFACE_ELEVATED and 0xFF) / 255f,
+            1f,
+        )
+        val closeFg = setScratchHex(NeonBreakerPalette.TEXT_PRIMARY)
+        NeonUiIcons.drawCloseIcon(shapes, closeXBtn.centerX, closeXBtn.centerY, closeFg, scale = 1.0f)
+        NeonUiIcons.drawSpeakerIcon(shapes, soundBtn.x + 22f, soundBtn.centerY, if (settings.soundEnabled) iconOnColor else iconOffColor, muted = !settings.soundEnabled, scale = 0.88f)
+        NeonUiIcons.drawHapticsIcon(shapes, hapticsBtn.x + 20f, hapticsBtn.centerY, if (settings.hapticsEnabled) iconOnColor else iconOffColor, elevBg, muted = !settings.hapticsEnabled, scale = 0.86f)
+        NeonUiIcons.drawMotionIcon(shapes, iconCenterX(reducedLabel, reducedBtn.centerX + 12f, UiTypography.MENU_BUTTON, 20f, 8f), reducedBtn.centerY, if (reducedActive) iconOnColor else iconOffColor, reduced = reducedActive, scale = 0.90f)
+        NeonUiIcons.drawInfoIcon(shapes, iconCenterX("ABOUT & LINKS", aboutBtn.centerX + 14f, UiTypography.MENU_BUTTON, 20f, 8f), aboutBtn.centerY, closeFg, elevBg, scale = 0.80f)
+        shapes.end()
     }
 
     private fun drawConfirmResetOverlay() {
@@ -1410,6 +1438,7 @@ class NeonBreakerGdxGame(
 
     private fun drawAboutOverlay() {
         val card = MenuUiController.aboutCardRect
+        val closeXBtn = MenuUiController.aboutCloseXBtn
         val pill = MenuUiController.aboutTrustPillRect
         val rateBtn = MenuUiController.aboutRateBtn
         val shareBtn = MenuUiController.aboutShareBtn
@@ -1422,12 +1451,14 @@ class NeonBreakerGdxGame(
         setHexColor(NeonBreakerPalette.SURFACE_HUD, 0.96f)
         shapes.rect(card.x, card.y, card.w, card.h)
         setHexColor(NeonBreakerPalette.SURFACE_ELEVATED, 1f)
+        shapes.rect(closeXBtn.x, closeXBtn.y, closeXBtn.w, closeXBtn.h)
         shapes.rect(pill.x, pill.y, pill.w, pill.h)
         shapes.rect(rateBtn.x, rateBtn.y, rateBtn.w, rateBtn.h)
         shapes.rect(shareBtn.x, shareBtn.y, shareBtn.w, shareBtn.h)
         shapes.rect(privacyBtn.x, privacyBtn.y, privacyBtn.w, privacyBtn.h)
         setHexColor(NeonBreakerPalette.BUTTON_PRIMARY, 1f)
         shapes.rect(closeBtn.x, closeBtn.y, closeBtn.w, closeBtn.h)
+        NeonUiIcons.drawCloseIcon(shapes, closeXBtn.centerX, closeXBtn.centerY, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY), scale = 1.0f)
         shapes.end()
 
         shapes.begin(ShapeRenderer.ShapeType.Line)
@@ -1437,6 +1468,7 @@ class NeonBreakerGdxGame(
         setHexColor(NeonBreakerPalette.ACCENT_SUCCESS, 0.85f)
         shapes.rect(pill.x, pill.y, pill.w, pill.h)
         setHexColor(NeonBreakerPalette.BORDER_INTERACTIVE, 1f)
+        shapes.rect(closeXBtn.x, closeXBtn.y, closeXBtn.w, closeXBtn.h)
         shapes.rect(rateBtn.x, rateBtn.y, rateBtn.w, rateBtn.h)
         shapes.rect(shareBtn.x, shareBtn.y, shareBtn.w, shareBtn.h)
         shapes.rect(privacyBtn.x, privacyBtn.y, privacyBtn.w, privacyBtn.h)
@@ -1508,11 +1540,25 @@ class NeonBreakerGdxGame(
         drawCenteredText("PAUSED", cx, 632f, UiTypography.MODAL_TITLE_LARGE, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         drawCenteredText("Wave ${engine.wave} | Score ${engine.score}", cx, 582f, UiTypography.BODY_EMPHASIS, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         drawCenteredText("RESUME", resumeBtn.centerX, resumeBtn.centerY, UiTypography.PRIMARY_CTA_RESUME, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
-        drawCenteredText("RESTART", restartBtn.centerX, restartBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("SETTINGS", settingsBtn.centerX, settingsBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("MAIN MENU", mainMenuBtn.centerX, mainMenuBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("RESTART", restartBtn.centerX + 14f, restartBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("SETTINGS", settingsBtn.centerX + 14f, settingsBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("MAIN MENU", mainMenuBtn.centerX + 14f, mainMenuBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         drawCenteredText("Back key resumes play", cx, 236f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         batch.end()
+
+        enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val fgColor = setScratchHex(NeonBreakerPalette.TEXT_PRIMARY)
+        val elevBg = Color(
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 16) and 0xFF) / 255f,
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 8) and 0xFF) / 255f,
+            (NeonBreakerPalette.SURFACE_ELEVATED and 0xFF) / 255f,
+            1f,
+        )
+        NeonUiIcons.drawRestartIcon(shapes, iconCenterX("RESTART", restartBtn.centerX + 14f, UiTypography.MENU_BUTTON, 18f, 8f), restartBtn.centerY, fgColor, scale = 0.80f)
+        NeonUiIcons.drawSettingsGearIcon(shapes, iconCenterX("SETTINGS", settingsBtn.centerX + 14f, UiTypography.MENU_BUTTON, 18f, 8f), settingsBtn.centerY, fgColor, elevBg, scale = 0.80f)
+        NeonUiIcons.drawHomeIcon(shapes, iconCenterX("MAIN MENU", mainMenuBtn.centerX + 14f, UiTypography.MENU_BUTTON, 20f, 8f), mainMenuBtn.centerY, fgColor, elevBg, scale = 0.78f)
+        shapes.end()
     }
 
     private fun drawGameOverOverlay() {
@@ -1587,8 +1633,20 @@ class NeonBreakerGdxGame(
             setScratchHex(comboLineColor),
         )
         drawCenteredText("PLAY AGAIN", playAgainBtn.centerX, playAgainBtn.centerY, UiTypography.PRIMARY_CTA, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
-        drawCenteredText("MAIN MENU", mainMenuBtn.centerX, mainMenuBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("MAIN MENU", mainMenuBtn.centerX + 14f, mainMenuBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         batch.end()
+
+        enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val fgColor = setScratchHex(NeonBreakerPalette.TEXT_PRIMARY)
+        val elevBg = Color(
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 16) and 0xFF) / 255f,
+            ((NeonBreakerPalette.SURFACE_ELEVATED shr 8) and 0xFF) / 255f,
+            (NeonBreakerPalette.SURFACE_ELEVATED and 0xFF) / 255f,
+            1f,
+        )
+        NeonUiIcons.drawHomeIcon(shapes, iconCenterX("MAIN MENU", mainMenuBtn.centerX + 14f, UiTypography.MENU_BUTTON, 20f, 8f), mainMenuBtn.centerY, fgColor, elevBg, scale = 0.78f)
+        shapes.end()
     }
 
     private fun drawStartupIntro() {
@@ -1634,6 +1692,12 @@ class NeonBreakerGdxGame(
     private fun enableAlphaBlend() {
         Gdx.gl.glEnable(GL20.GL_BLEND)
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+    }
+
+    private fun iconCenterX(text: String, textCenterX: Float, scale: Float, iconW: Float, gap: Float): Float {
+        font.data.setScale(scale)
+        layout.setText(font, text)
+        return textCenterX - layout.width * 0.5f - gap - iconW * 0.5f
     }
 
     private fun drawCenteredText(text: String, cx: Float, cy: Float, scale: Float, color: Color) {
