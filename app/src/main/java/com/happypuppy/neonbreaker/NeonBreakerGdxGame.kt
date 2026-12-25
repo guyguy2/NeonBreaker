@@ -104,8 +104,9 @@ class NeonBreakerGdxGame(
         camera = OrthographicCamera()
         shapes = ShapeRenderer()
         batch = SpriteBatch()
-        font = BitmapFont().apply {
+        font = BitmapFont(Gdx.files.internal("fonts/arcade_ui.fnt")).apply {
             region.texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            setUseIntegerPositions(false)
         }
         layout = GlyphLayout()
         happyPuppyLogo = Texture(Gdx.files.internal("images/happy_puppy_logo.png")).apply {
@@ -965,7 +966,11 @@ class NeonBreakerGdxGame(
                 else -> null
             }
             if (label != null) {
-                val scale = if (label.length >= 3) 0.92f else 1.15f
+                val scale = if (label.length >= 3) {
+                    UiTypography.BRICK_BADGE_WIDE
+                } else {
+                    UiTypography.BRICK_BADGE_SHORT
+                }
                 drawCenteredText(
                     label,
                     br.rect.centerX,
@@ -985,9 +990,9 @@ class NeonBreakerGdxGame(
                 PowerUpType.EXTRA_LIFE -> "1UP"
             }
             val scale = when {
-                label.length >= 3 -> 0.82f
-                cap.type == PowerUpType.SHIELD -> 0.88f
-                else -> 1.02f
+                label.length >= 3 -> UiTypography.CAPSULE_BADGE_WIDE
+                cap.type == PowerUpType.SHIELD -> UiTypography.CAPSULE_BADGE_SHIELD
+                else -> UiTypography.CAPSULE_BADGE_SHORT
             }
             val xOffset = if (cap.type == PowerUpType.EXTRA_LIFE) 4f else 0f
             drawCenteredText(
@@ -1001,7 +1006,7 @@ class NeonBreakerGdxGame(
         for (i in 0 until engine.popups.size) {
             val pop = engine.popups[i]
             val t = (pop.life / pop.maxLife).coerceIn(0f, 1f)
-            drawCenteredText(pop.text, pop.x, pop.y, 1.15f, setScratchHex(pop.colorRgb, t))
+            drawCenteredText(pop.text, pop.x, pop.y, UiTypography.POPUP_TEXT, setScratchHex(pop.colorRgb, t))
         }
         if (engine.waveBannerTimer > 0f && engine.state == GameState.PLAYING) {
             val a = min(1f, engine.waveBannerTimer * 1.5f)
@@ -1009,7 +1014,7 @@ class NeonBreakerGdxGame(
                 engine.waveBannerText,
                 NeonBreakerEngine.WORLD_W * 0.5f,
                 440f,
-                2.2f,
+                UiTypography.WAVE_BANNER,
                 setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY, a),
             )
         }
@@ -1111,32 +1116,32 @@ class NeonBreakerGdxGame(
         shapes.end()
 
         batch.begin()
-        drawLeftText(cachedScoreText, 16f, 942f, 1.32f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawLeftText(cachedWaveText, 16f, 904f, 1.08f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawLeftText(cachedLivesText, 126f, 904f, 1.08f, setScratchHex(NeonBreakerPalette.ACCENT_DANGER))
-        drawLeftText(cachedBestText, 232f, 904f, 1.08f, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
+        drawLeftText(cachedScoreText, 16f, 942f, UiTypography.HUD_SCORE, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawLeftText(cachedWaveText, 16f, 904f, UiTypography.HUD_META, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawLeftText(cachedLivesText, 126f, 904f, UiTypography.HUD_META, setScratchHex(NeonBreakerPalette.ACCENT_DANGER))
+        drawLeftText(cachedBestText, 232f, 904f, UiTypography.HUD_META, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
 
         // Compact active buff chip labels (precomputed zero-allocation strings)
         chipX = 16f
         val chipCenterY = chipY + chipH * 0.5f + 2.4f
         if (engine.expandTimer > 0f) {
             val sec = ceil(engine.expandTimer.toDouble()).toInt().coerceIn(0, EXPAND_HUD_LABELS.lastIndex)
-            drawCenteredText(EXPAND_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_EXPAND))
+            drawCenteredText(EXPAND_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, UiTypography.HUD_BUFF_CHIP, setScratchHex(NeonBreakerPalette.POWERUP_EXPAND))
             chipX += chipW + chipGap
         }
         if (engine.laserTimer > 0f) {
             val sec = ceil(engine.laserTimer.toDouble()).toInt().coerceIn(0, LASER_HUD_LABELS.lastIndex)
-            drawCenteredText(LASER_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_LASER))
+            drawCenteredText(LASER_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, UiTypography.HUD_BUFF_CHIP, setScratchHex(NeonBreakerPalette.POWERUP_LASER))
             chipX += chipW + chipGap
         }
         if (engine.pierceTimer > 0f) {
             val sec = ceil(engine.pierceTimer.toDouble()).toInt().coerceIn(0, PIERCE_HUD_LABELS.lastIndex)
-            drawCenteredText(PIERCE_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_PIERCE))
+            drawCenteredText(PIERCE_HUD_LABELS[sec], chipX + chipW * 0.5f, chipCenterY, UiTypography.HUD_BUFF_CHIP, setScratchHex(NeonBreakerPalette.POWERUP_PIERCE))
             chipX += chipW + chipGap
         }
         if (engine.shieldCharges > 0) {
             val idx = engine.shieldCharges.coerceIn(0, SHIELD_HUD_LABELS.lastIndex)
-            drawCenteredText(SHIELD_HUD_LABELS[idx], chipX + chipW * 0.5f, chipCenterY, 0.95f, setScratchHex(NeonBreakerPalette.POWERUP_SHIELD))
+            drawCenteredText(SHIELD_HUD_LABELS[idx], chipX + chipW * 0.5f, chipCenterY, UiTypography.HUD_BUFF_CHIP, setScratchHex(NeonBreakerPalette.POWERUP_SHIELD))
         }
 
         val pauseLabel = if (engine.state == GameState.PAUSED) "RESUME" else "PAUSE"
@@ -1144,7 +1149,7 @@ class NeonBreakerGdxGame(
             pauseLabel,
             pauseBtn.centerX,
             pauseBtn.centerY,
-            1.08f,
+            UiTypography.HUD_PAUSE_BUTTON,
             setScratchHex(NeonBreakerPalette.TEXT_PRIMARY),
         )
         batch.end()
@@ -1221,25 +1226,25 @@ class NeonBreakerGdxGame(
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText(appTitleUpper, cx, 696f, 2.05f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("Break bricks & catch falling power-ups.", cx, 638f, 1.06f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("+2 Multiball, TNT, Wide, Laser, Pierce & Shield.", cx, 602f, 0.94f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText(appTitleUpper, cx, 696f, UiTypography.TITLE_HEADER, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("Break bricks & catch falling power-ups.", cx, 638f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("+2 Multiball, TNT, Wide, Laser, Pierce & Shield.", cx, 602f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         if (engine.highScore > 0 || engine.allTimeBestCombo > 0) {
             drawCenteredText(
                 "BEST: ${engine.highScore}  |  COMBO: x${engine.allTimeBestCombo}",
                 cx,
                 562f,
-                1.08f,
+                UiTypography.BODY_EMPHASIS,
                 setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS),
             )
         } else {
-            drawCenteredText("3 LIVES  |  COMBO UP TO x6", cx, 562f, 1.02f, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
+            drawCenteredText("3 LIVES  |  COMBO UP TO x6", cx, 562f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
         }
-        drawCenteredText("PLAY", playBtn.centerX, playBtn.centerY, 1.48f, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
-        drawCenteredText("SETTINGS", settingsBtn.centerX, settingsBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("ABOUT", aboutBtn.centerX, aboutBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText(titleFooterText, cx, 290f, 0.98f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("Offline arcade - no ads", cx, 256f, 0.92f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("PLAY", playBtn.centerX, playBtn.centerY, UiTypography.PRIMARY_CTA_HERO, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
+        drawCenteredText("SETTINGS", settingsBtn.centerX, settingsBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("ABOUT", aboutBtn.centerX, aboutBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(titleFooterText, cx, 290f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("Offline arcade - no ads", cx, 256f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         batch.end()
     }
 
@@ -1322,36 +1327,36 @@ class NeonBreakerGdxGame(
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText("SETTINGS", cx, 790f, 1.85f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("AUDIO & HAPTICS", cx, 744f, 0.96f, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
+        drawCenteredText("SETTINGS", cx, 790f, UiTypography.SETTINGS_TITLE, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("AUDIO & HAPTICS", cx, 744f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
 
         val soundLabel = if (settings.soundEnabled) "SOUND: ON" else "SOUND: OFF"
-        drawCenteredText(soundLabel, soundBtn.centerX + 8f, soundBtn.centerY, 1.04f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(soundLabel, soundBtn.centerX + 8f, soundBtn.centerY, UiTypography.SETTINGS_TOGGLE_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         val hapticsLabel = if (settings.hapticsEnabled) "HAPTICS: ON" else "HAPTICS: OFF"
-        drawCenteredText(hapticsLabel, hapticsBtn.centerX + 8f, hapticsBtn.centerY, 1.02f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(hapticsLabel, hapticsBtn.centerX + 8f, hapticsBtn.centerY, UiTypography.SETTINGS_TOGGLE_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
 
-        drawCenteredText("ACCESSIBILITY & DATA", cx, 622f, 0.96f, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
+        drawCenteredText("ACCESSIBILITY & DATA", cx, 622f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
 
         val reducedLabel = when {
             settings.reducedMotion -> "REDUCED MOTION: ON"
             systemReduced -> "REDUCED MOTION: SYSTEM"
             else -> "REDUCED MOTION: OFF"
         }
-        drawCenteredText(reducedLabel, reducedBtn.centerX + 8f, reducedBtn.centerY, 1.10f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(reducedLabel, reducedBtn.centerX + 8f, reducedBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
 
         val reducedHint = if (systemReduced && !settings.reducedMotion) {
             "System reduced motion active"
         } else {
             "Disables shake, flashes & trails"
         }
-        drawCenteredText(reducedHint, cx, 502f, 0.90f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText(reducedHint, cx, 502f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
 
         if (hasSavedRecords) {
             drawCenteredText(
                 "RESET BEST (${engine.highScore})",
                 resetBtn.centerX,
                 resetBtn.centerY,
-                1.08f,
+                UiTypography.MENU_BUTTON,
                 setScratchHex(NeonBreakerPalette.TEXT_PRIMARY),
             )
         } else {
@@ -1359,13 +1364,13 @@ class NeonBreakerGdxGame(
                 "NO RECORDS SAVED",
                 resetBtn.centerX,
                 resetBtn.centerY,
-                1.05f,
+                UiTypography.MENU_BUTTON,
                 setScratchHex(NeonBreakerPalette.TEXT_SECONDARY),
             )
         }
 
-        drawCenteredText("ABOUT & LINKS", aboutBtn.centerX, aboutBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("DONE", doneBtn.centerX, doneBtn.centerY, 1.38f, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
+        drawCenteredText("ABOUT & LINKS", aboutBtn.centerX, aboutBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("DONE", doneBtn.centerX, doneBtn.centerY, UiTypography.PRIMARY_CTA, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
         batch.end()
     }
 
@@ -1395,11 +1400,11 @@ class NeonBreakerGdxGame(
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText("RESET HIGH SCORE?", cx, 588f, 1.6f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("Best: ${engine.highScore} | Combo: x${engine.allTimeBestCombo}", cx, 526f, 1.15f, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
-        drawCenteredText("Clears saved best score and combo.", cx, 480f, 1.02f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("CANCEL", cancelBtn.centerX, cancelBtn.centerY, 1.25f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("RESET", resetBtn.centerX, resetBtn.centerY, 1.25f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("RESET HIGH SCORE?", cx, 588f, UiTypography.MODAL_TITLE_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("Best: ${engine.highScore} | Combo: x${engine.allTimeBestCombo}", cx, 526f, UiTypography.BODY_EMPHASIS, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
+        drawCenteredText("Clears saved best score and combo.", cx, 480f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("CANCEL", cancelBtn.centerX, cancelBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("RESET", resetBtn.centerX, resetBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         batch.end()
     }
 
@@ -1439,7 +1444,7 @@ class NeonBreakerGdxGame(
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText("ABOUT", cx, 838f, 1.55f, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
+        drawCenteredText("ABOUT", cx, 838f, UiTypography.MODAL_TITLE_COMPACT, setScratchHex(NeonBreakerPalette.ACCENT_PRIMARY))
 
         val texW = happyPuppyLogo.width.coerceAtLeast(1).toFloat()
         val texH = happyPuppyLogo.height.coerceAtLeast(1).toFloat()
@@ -1449,27 +1454,22 @@ class NeonBreakerGdxGame(
         batch.setColor(1f, 1f, 1f, 1f)
         batch.draw(happyPuppyLogo, cx - drawW * 0.5f, 750f - drawH * 0.5f, drawW, drawH)
 
-        drawCenteredText(appTitleUpper, cx, 666f, 1.75f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText(formattedVersion, cx, 626f, 1.08f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("Happy Puppy Apps", cx, 594f, 1.12f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        val trustText = "Offline - Ad-free - No data collected"
-        val trustMaxW = pill.w - 24f
-        font.data.setScale(0.90f)
-        layout.setText(font, trustText)
-        val trustScale = if (layout.width > trustMaxW && layout.width > 0f) 0.90f * (trustMaxW / layout.width) else 0.90f
+        drawCenteredText(appTitleUpper, cx, 666f, UiTypography.ABOUT_APP_TITLE, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(formattedVersion, cx, 626f, UiTypography.BODY_EMPHASIS, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("Happy Puppy Apps", cx, 594f, UiTypography.BODY_EMPHASIS, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         drawCenteredText(
-            trustText,
+            "Offline - Ad-free - No data collected",
             pill.centerX,
             pill.centerY,
-            trustScale,
+            UiTypography.BODY_SUBTITLE,
             setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS),
         )
-        drawCenteredText("MIT License - Open Source", cx, 498f, 1.0f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("RATE US", rateBtn.centerX, rateBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("SHARE", shareBtn.centerX, shareBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("PRIVACY POLICY", privacyBtn.centerX, privacyBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText(AppBuildInfo.PRIVACY_POLICY_DISPLAY, cx, 264f, 0.86f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("CLOSE", closeBtn.centerX, closeBtn.centerY, 1.38f, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
+        drawCenteredText("MIT License - Open Source", cx, 498f, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("RATE US", rateBtn.centerX, rateBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("SHARE", shareBtn.centerX, shareBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("PRIVACY POLICY", privacyBtn.centerX, privacyBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText(AppBuildInfo.PRIVACY_POLICY_DISPLAY, cx, 264f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("CLOSE", closeBtn.centerX, closeBtn.centerY, UiTypography.PRIMARY_CTA, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
         batch.end()
     }
 
@@ -1505,13 +1505,13 @@ class NeonBreakerGdxGame(
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText("PAUSED", cx, 632f, 1.95f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("Wave ${engine.wave} | Score ${engine.score}", cx, 582f, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
-        drawCenteredText("RESUME", resumeBtn.centerX, resumeBtn.centerY, 1.42f, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
-        drawCenteredText("RESTART", restartBtn.centerX, restartBtn.centerY, 1.12f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("SETTINGS", settingsBtn.centerX, settingsBtn.centerY, 1.12f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("MAIN MENU", mainMenuBtn.centerX, mainMenuBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
-        drawCenteredText("Back key resumes play", cx, 236f, 0.92f, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("PAUSED", cx, 632f, UiTypography.MODAL_TITLE_LARGE, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("Wave ${engine.wave} | Score ${engine.score}", cx, 582f, UiTypography.BODY_EMPHASIS, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
+        drawCenteredText("RESUME", resumeBtn.centerX, resumeBtn.centerY, UiTypography.PRIMARY_CTA_RESUME, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
+        drawCenteredText("RESTART", restartBtn.centerX, restartBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("SETTINGS", settingsBtn.centerX, settingsBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("MAIN MENU", mainMenuBtn.centerX, mainMenuBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("Back key resumes play", cx, 236f, UiTypography.BODY_COMPACT, setScratchHex(NeonBreakerPalette.TEXT_SECONDARY))
         batch.end()
     }
 
@@ -1554,28 +1554,28 @@ class NeonBreakerGdxGame(
 
         batch.begin()
         val cx = NeonBreakerEngine.WORLD_W * 0.5f
-        drawCenteredText("GAME OVER", cx, 684f, 1.95f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("GAME OVER", cx, 684f, UiTypography.MODAL_TITLE_LARGE, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         if (hasNewRecord) {
             val badgeText = when {
                 engine.isNewBestScore && engine.isNewBestCombo -> "NEW BEST SCORE & COMBO!"
                 engine.isNewBestScore -> "NEW BEST SCORE!"
                 else -> "NEW BEST COMBO!"
             }
-            drawCenteredText(badgeText, badge.centerX, badge.centerY, 1.02f, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
+            drawCenteredText(badgeText, badge.centerX, badge.centerY, UiTypography.BODY_SUBTITLE, setScratchHex(NeonBreakerPalette.ACCENT_SUCCESS))
         }
         val scoreLineColor = if (engine.isNewBestScore) NeonBreakerPalette.ACCENT_SUCCESS else NeonBreakerPalette.TEXT_PRIMARY
         drawCenteredText(
             "SCORE ${engine.score}  |  BEST ${engine.highScore}",
             cx,
             568f,
-            1.15f,
+            UiTypography.BODY_EMPHASIS,
             setScratchHex(scoreLineColor),
         )
         drawCenteredText(
             "WAVE REACHED: ${engine.wave}",
             cx,
             528f,
-            1.08f,
+            UiTypography.BODY_EMPHASIS,
             setScratchHex(NeonBreakerPalette.TEXT_SECONDARY),
         )
         val comboLineColor = if (engine.isNewBestCombo) NeonBreakerPalette.ACCENT_SUCCESS else NeonBreakerPalette.ACCENT_GOLD
@@ -1583,11 +1583,11 @@ class NeonBreakerGdxGame(
             "BEST COMBO: x${engine.bestCombo}  (ALL-TIME x${engine.allTimeBestCombo})",
             cx,
             488f,
-            0.98f,
+            UiTypography.BODY_SUBTITLE,
             setScratchHex(comboLineColor),
         )
-        drawCenteredText("PLAY AGAIN", playAgainBtn.centerX, playAgainBtn.centerY, 1.38f, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
-        drawCenteredText("MAIN MENU", mainMenuBtn.centerX, mainMenuBtn.centerY, 1.15f, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
+        drawCenteredText("PLAY AGAIN", playAgainBtn.centerX, playAgainBtn.centerY, UiTypography.PRIMARY_CTA, setScratchHex(NeonBreakerPalette.TEXT_ON_PRIMARY_BUTTON))
+        drawCenteredText("MAIN MENU", mainMenuBtn.centerX, mainMenuBtn.centerY, UiTypography.MENU_BUTTON, setScratchHex(NeonBreakerPalette.TEXT_PRIMARY))
         batch.end()
     }
 
@@ -1617,9 +1617,9 @@ class NeonBreakerGdxGame(
         introSubtitleColor.a = ca
         introTitleColor.a = ca
         introHintColor.a = ca
-        drawCenteredText("HAPPY PUPPY APPS PRESENTS", cx, 468f, 1.25f, introSubtitleColor)
-        drawCenteredText(appTitleUpper, cx, 412f, 2.2f, introTitleColor)
-        drawCenteredText("TAP TO SKIP", cx, 270f, 1.1f, introHintColor)
+        drawCenteredText("HAPPY PUPPY APPS PRESENTS", cx, 468f, UiTypography.SPLASH_SUBTITLE, introSubtitleColor)
+        drawCenteredText(appTitleUpper, cx, 412f, UiTypography.SPLASH_TITLE, introTitleColor)
+        drawCenteredText("TAP TO SKIP", cx, 270f, UiTypography.SPLASH_HINT, introHintColor)
         batch.end()
 
         enableAlphaBlend()

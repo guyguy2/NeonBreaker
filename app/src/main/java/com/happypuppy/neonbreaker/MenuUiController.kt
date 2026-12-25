@@ -29,6 +29,94 @@ data class BackKeyResult(
 )
 
 /**
+ * Pure-Kotlin typography scale tokens calibrated for the 36px `arcade_ui.fnt` atlas in a
+ * 540x960 logical portrait world (`eqSp ~= 27.47 * scale` on a 412dp phone). Every scale stays
+ * `<= 1.00f` so all glyphs render via crisp downsampling rather than upscaling.
+ */
+object UiTypography {
+    /** Nominal font em-size (`size=36`) of `arcade_ui.fnt` in atlas pixels. */
+    const val ARCADE_FONT_EM_SIZE = 36f
+
+    /** `arcade_ui.fnt` capital ink height (`capHeight`) in atlas pixels. */
+    const val ARCADE_FONT_CAP_HEIGHT = 27f
+
+    /** `arcade_ui.fnt` descender depth below the cap baseline (`-descent`) in atlas pixels. */
+    const val ARCADE_FONT_DESCENT = 8f
+
+    /** Maximum allowed scale factor so glyphs always downsample crisply from the 36px atlas. */
+    const val MAX_SCALE = 1.00f
+
+    // Titles & banners (0.68 - 0.84 -> 18.7 - 23.0 sp)
+    const val SPLASH_TITLE = 0.84f
+    const val WAVE_BANNER = 0.84f
+    const val TITLE_HEADER = 0.80f
+    const val MODAL_TITLE_LARGE = 0.78f
+    const val SETTINGS_TITLE = 0.74f
+    const val ABOUT_APP_TITLE = 0.72f
+    const val MODAL_TITLE_COMPACT = 0.68f
+
+    // Primary CTAs (0.56 - 0.62 -> 15.4 - 17.0 sp)
+    const val PRIMARY_CTA_HERO = 0.62f
+    const val PRIMARY_CTA_RESUME = 0.60f
+    const val PRIMARY_CTA = 0.58f
+
+    // Settings & Menu buttons (0.50 - 0.54 -> 13.7 - 14.8 sp)
+    const val MENU_BUTTON = 0.52f
+    const val SETTINGS_TOGGLE_BUTTON = 0.50f
+
+    // Subtitles, body, section headers, trust pill, URL, hints (0.42 - 0.46 -> 11.5 - 12.6 sp)
+    const val SPLASH_SUBTITLE = 0.46f
+    const val SPLASH_HINT = 0.44f
+    const val BODY_EMPHASIS = 0.46f
+    const val BODY_SUBTITLE = 0.44f
+    const val BODY_COMPACT = 0.42f
+
+    // Active gameplay HUD (0.40 - 0.54 -> 11.0 - 14.8 sp)
+    const val HUD_SCORE = 0.54f
+    const val HUD_PAUSE_BUTTON = 0.50f
+    const val HUD_META = 0.46f
+    const val HUD_BUFF_CHIP = 0.42f
+
+    // Playfield diegetic badges & floating popups
+    const val POPUP_TEXT = 0.46f
+    const val BRICK_BADGE_SHORT = 0.44f
+    const val BRICK_BADGE_WIDE = 0.38f
+    const val CAPSULE_BADGE_SHORT = 0.40f
+    const val CAPSULE_BADGE_SHIELD = 0.36f
+    const val CAPSULE_BADGE_WIDE = 0.34f
+
+    fun allScales(): Map<String, Float> = mapOf(
+        "SPLASH_TITLE" to SPLASH_TITLE,
+        "WAVE_BANNER" to WAVE_BANNER,
+        "TITLE_HEADER" to TITLE_HEADER,
+        "MODAL_TITLE_LARGE" to MODAL_TITLE_LARGE,
+        "SETTINGS_TITLE" to SETTINGS_TITLE,
+        "ABOUT_APP_TITLE" to ABOUT_APP_TITLE,
+        "MODAL_TITLE_COMPACT" to MODAL_TITLE_COMPACT,
+        "PRIMARY_CTA_HERO" to PRIMARY_CTA_HERO,
+        "PRIMARY_CTA_RESUME" to PRIMARY_CTA_RESUME,
+        "PRIMARY_CTA" to PRIMARY_CTA,
+        "MENU_BUTTON" to MENU_BUTTON,
+        "SETTINGS_TOGGLE_BUTTON" to SETTINGS_TOGGLE_BUTTON,
+        "SPLASH_SUBTITLE" to SPLASH_SUBTITLE,
+        "SPLASH_HINT" to SPLASH_HINT,
+        "BODY_EMPHASIS" to BODY_EMPHASIS,
+        "BODY_SUBTITLE" to BODY_SUBTITLE,
+        "BODY_COMPACT" to BODY_COMPACT,
+        "HUD_SCORE" to HUD_SCORE,
+        "HUD_PAUSE_BUTTON" to HUD_PAUSE_BUTTON,
+        "HUD_META" to HUD_META,
+        "HUD_BUFF_CHIP" to HUD_BUFF_CHIP,
+        "POPUP_TEXT" to POPUP_TEXT,
+        "BRICK_BADGE_SHORT" to BRICK_BADGE_SHORT,
+        "BRICK_BADGE_WIDE" to BRICK_BADGE_WIDE,
+        "CAPSULE_BADGE_SHORT" to CAPSULE_BADGE_SHORT,
+        "CAPSULE_BADGE_SHIELD" to CAPSULE_BADGE_SHIELD,
+        "CAPSULE_BADGE_WIDE" to CAPSULE_BADGE_WIDE,
+    )
+}
+
+/**
  * Pure-Kotlin menu/modal layout geometry and navigation controller in 540x960 Y-up world coords.
  * Zero Android or libGDX imports so all navigation and hit-target invariants run on the JVM.
  */
