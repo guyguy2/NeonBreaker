@@ -39,6 +39,7 @@ class AndroidLauncher : AndroidApplication() {
     private var firstFrameRendered: Boolean = false
     private lateinit var game: NeonBreakerGdxGame
     private var backInvokedCallback: Any? = null
+    private val reducedMotionCache = ReducedMotionCache(::readSystemReducedMotion)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -93,9 +94,15 @@ class AndroidLauncher : AndroidApplication() {
         super.onDestroy()
     }
 
+    override fun onResume() {
+        reducedMotionCache.refresh()
+        super.onResume()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            reducedMotionCache.refresh()
             configureEdgeToEdgeSystemBars()
             window.decorView.requestApplyInsets()
         }
@@ -182,14 +189,14 @@ class AndroidLauncher : AndroidApplication() {
         } catch (_: Exception) {
             // Keep default metadata if package info cannot be resolved.
         }
-        val reducedMotion = readSystemReducedMotion()
+        val reducedMotion = reducedMotionCache.refresh()
         return AppBuildInfo(
             appName = appName,
             packageName = pkgName,
             versionName = versionName,
             versionCode = versionCode,
             systemReducedMotion = reducedMotion,
-            systemReducedMotionProvider = ::readSystemReducedMotion,
+            systemReducedMotionProvider = reducedMotionCache::get,
         )
     }
 

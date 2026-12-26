@@ -77,4 +77,33 @@ class AppBuildInfoTest {
         assertTrue(custom.contains("Custom Game"))
         assertTrue(custom.contains("https://play.google.com/store/apps/details?id=com.example.game"))
     }
+
+    @Test
+    fun reducedMotionCacheUpdatesOnRefreshWithoutRequeryingPerRead() {
+        var readerCalls = 0
+        var systemSetting = false
+        val cache = ReducedMotionCache {
+            readerCalls++
+            systemSetting
+        }
+
+        // Initial refresh reads once
+        assertFalse(cache.refresh())
+        assertEquals(1, readerCalls)
+
+        // Repeated per-frame reads use cached value without invoking reader
+        systemSetting = true
+        repeat(10) {
+            assertFalse(cache.get())
+        }
+        assertEquals(1, readerCalls)
+
+        // Lifecycle refresh updates cached value
+        assertTrue(cache.refresh())
+        assertEquals(2, readerCalls)
+        repeat(5) {
+            assertTrue(cache.get())
+        }
+        assertEquals(2, readerCalls)
+    }
 }

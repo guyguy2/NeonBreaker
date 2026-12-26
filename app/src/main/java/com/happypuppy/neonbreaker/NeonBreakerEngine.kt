@@ -72,7 +72,35 @@ data class BallEntity(
     var docked: Boolean,
     val colorRgb: Int,
     val trail: ArrayDeque<Vec2> = ArrayDeque(),
-)
+) {
+    private val trailPool = ArrayList<Vec2>(MAX_TRAIL_SIZE).apply {
+        repeat(MAX_TRAIL_SIZE) { add(Vec2(0f, 0f)) }
+    }
+
+    fun recordTrailPoint(px: Float, py: Float) {
+        val node = when {
+            trail.size >= MAX_TRAIL_SIZE -> trail.removeFirst()
+            trailPool.isNotEmpty() -> trailPool.removeAt(trailPool.lastIndex)
+            else -> Vec2(px, py)
+        }
+        node.x = px
+        node.y = py
+        trail.addLast(node)
+    }
+
+    fun clearTrail() {
+        while (trail.isNotEmpty()) {
+            val node = trail.removeFirst()
+            if (trailPool.size < MAX_TRAIL_SIZE) {
+                trailPool.add(node)
+            }
+        }
+    }
+
+    companion object {
+        const val MAX_TRAIL_SIZE = 10
+    }
+}
 
 data class BrickEntity(
     val rect: RectF,
@@ -271,6 +299,9 @@ class NeonBreakerEngine(
     val popups = mutableListOf<PopupEntity>()
     val stars = mutableListOf<StarEntity>()
     private val pendingEvents = ArrayList<NeonBreakerEvent>(16)
+    private val scratchLaserExtraBalls = ArrayList<BallEntity>(4)
+    private val scratchSurvivingBalls = ArrayList<BallEntity>(MAX_ACTIVE_BALLS)
+    private val scratchExtraBalls = ArrayList<BallEntity>(MAX_ACTIVE_BALLS)
 
     fun drainEvents(out: MutableList<NeonBreakerEvent>) {
         if (pendingEvents.isEmpty()) return
@@ -332,6 +363,7 @@ class NeonBreakerEngine(
     }
 
     fun setReducedMotion(enabled: Boolean) {
+        if (reducedMotion == enabled) return
         reducedMotion = enabled
         if (enabled) {
             particles.clear()
@@ -339,11 +371,11 @@ class NeonBreakerEngine(
             shakeIntensity = 0f
             paddleFlash = 0f
             shieldFlash = 0f
-            for (br in bricks) {
-                br.hitFlash = 0f
+            for (i in 0 until bricks.size) {
+                bricks[i].hitFlash = 0f
             }
-            for (b in balls) {
-                b.trail.clear()
+            for (i in 0 until balls.size) {
+                balls[i].clearTrail()
             }
         }
     }
@@ -657,7 +689,13 @@ class NeonBreakerEngine(
     }
 
     private fun updateLasers(dt: Float) {
-        val hasActiveBall = balls.any { !it.docked }
+        var hasActiveBall = false
+        for (i in 0 until balls.size) {
+            if (!balls[i].docked) {
+                hasActiveBall = true
+                break
+            }
+        }
         if (laserTimer > 0f && hasActiveBall) {
             laserCooldown -= dt
             if (laserCooldown <= 0f) {
@@ -672,7 +710,7 @@ class NeonBreakerEngine(
         }
 
         if (lasers.isEmpty()) return
-        val extraFromLasers = mutableListOf<BallEntity>()
+        scratchLaserExtraBalls.clear()
         val halfW = LASER_W * 0.5f
         val halfH = LASER_H * 0.5f
         val speedForExtra = waveBallSpeed()
@@ -704,8 +742,8 @@ class NeonBreakerEngine(
                         target = br,
                         damage = 1,
                         impactSpeed = speedForExtra,
-                        extraBalls = extraFromLasers,
-                        liveBallCount = { balls.size + extraFromLasers.size },
+                        extraBalls = scratchLaserExtraBalls,
+                        baseBallCount = balls.size,
                     )
                     hit = true
                     break
@@ -714,27 +752,29 @@ class NeonBreakerEngine(
             if (hit) continue
         }
 
-        if (extraFromLasers.isNotEmpty()) {
-            balls.addAll(extraFromLasers)
+        if (scratchLaserExtraBalls.isNotEmpty()) {
+            for (i in 0 until scratchLaserExtraBalls.size) {
+                balls.add(scratchLaserExtraBalls[i])
+            }
+            scratchLaserExtraBalls.clear()
         }
     }
 
     private fun updateBalls(dt: Float) {
-        val paddleRect = RectF(
-            x = paddleX - paddleWidth * 0.5f,
-            y = PADDLE_Y - PADDLE_H * 0.5f,
-            w = paddleWidth,
-            h = PADDLE_H,
-        )
-        val surviving = mutableListOf<BallEntity>()
-        val extra = mutableListOf<BallEntity>()
+        val paddleLeft = paddleX - paddleWidth * 0.5f
+        val paddleRight = paddleX + paddleWidth * 0.5f
+        val paddleBottom = PADDLE_Y - PADDLE_H * 0.5f
+        val paddleTop = PADDLE_Y + PADDLE_H * 0.5f
+        scratchSurvivingBalls.clear()
+        scratchExtraBalls.clear()
         var remainingBalls = balls.size
 
-        for (b in balls) {
+        for (bi in 0 until balls.size) {
+            val b = balls[bi]
             if (b.docked) {
                 b.x = paddleX
-                b.y = PADDLE_Y + PADDLE_H * 0.5f + BALL_RADIUS + 2f
-                surviving.add(b)
+                b.y = paddleTop + BALL_RADIUS + 2f
+                scratchSurvivingBalls.add(b)
                 continue
             }
 
@@ -757,19 +797,19 @@ class NeonBreakerEngine(
             }
 
             // Paddle bounce (moving downward: vy < 0)
-            if (b.vy < 0f && circleRectHit(b.x, b.y, BALL_RADIUS, paddleRect)) {
+            if (b.vy < 0f && circleRectHit(b.x, b.y, BALL_RADIUS, paddleLeft, paddleBottom, paddleRight, paddleTop)) {
                 val rel = ((b.x - paddleX) / (paddleWidth * 0.5f)).coerceIn(-1f, 1f)
                 val angle = rel * (62f * PI.toFloat() / 180f)
                 val spd = sqrt(b.vx * b.vx + b.vy * b.vy)
                 b.vx = sin(angle) * spd
                 b.vy = cos(angle) * spd
-                b.y = paddleRect.top + BALL_RADIUS + 0.5f
+                b.y = paddleTop + BALL_RADIUS + 0.5f
                 combo = 0
                 if (!reducedMotion) {
                     paddleFlash = 1f
                 }
                 pendingEvents.add(NeonBreakerEvent.PaddleHit(x = b.x, relativeOffset = rel))
-                if (!reducedMotion) spawnSparks(b.x, paddleRect.top, 0x22D3EE, 6)
+                if (!reducedMotion) spawnSparks(b.x, paddleTop, 0x22D3EE, 6)
             }
 
             // Bottom safety shield bounce (saves missed balls while shieldCharges > 0)
@@ -815,9 +855,27 @@ class NeonBreakerEngine(
                 if (circleRectHit(b.x, b.y, BALL_RADIUS, br.rect)) {
                     val piercing = isPierceActive
                     if (!piercing) {
-                        val cx = b.x.coerceIn(br.rect.x, br.rect.right)
-                        val cy = b.y.coerceIn(br.rect.y, br.rect.top)
-                        if (abs(b.x - cx) > abs(b.y - cy)) b.vx = -b.vx else b.vy = -b.vy
+                        val overlapLeft = (b.x + BALL_RADIUS) - br.rect.x
+                        val overlapRight = br.rect.right - (b.x - BALL_RADIUS)
+                        val overlapBottom = (b.y + BALL_RADIUS) - br.rect.y
+                        val overlapTop = br.rect.top - (b.y - BALL_RADIUS)
+                        val minOverlapX = min(overlapLeft, overlapRight)
+                        val minOverlapY = min(overlapBottom, overlapTop)
+                        if (minOverlapX < minOverlapY) {
+                            b.x = if (overlapLeft < overlapRight) {
+                                br.rect.x - BALL_RADIUS - 0.5f
+                            } else {
+                                br.rect.right + BALL_RADIUS + 0.5f
+                            }
+                            b.vx = -b.vx
+                        } else {
+                            b.y = if (overlapBottom < overlapTop) {
+                                br.rect.y - BALL_RADIUS - 0.5f
+                            } else {
+                                br.rect.top + BALL_RADIUS + 0.5f
+                            }
+                            b.vy = -b.vy
+                        }
                         if (abs(b.vy) < 120f) b.vy = if (b.vy >= 0f) 150f else -150f
                     }
                     val spd = sqrt(b.vx * b.vx + b.vy * b.vy)
@@ -826,8 +884,8 @@ class NeonBreakerEngine(
                         target = br,
                         damage = damage,
                         impactSpeed = spd,
-                        extraBalls = extra,
-                        liveBallCount = { remainingBalls + extra.size },
+                        extraBalls = scratchExtraBalls,
+                        baseBallCount = remainingBalls,
                     )
                     if (!piercing) {
                         break
@@ -837,22 +895,27 @@ class NeonBreakerEngine(
             }
 
             if (reducedMotion) {
-                b.trail.clear()
+                b.clearTrail()
             } else {
-                b.trail.addLast(Vec2(b.x, b.y))
-                if (b.trail.size > 10) b.trail.removeFirst()
+                b.recordTrailPoint(b.x, b.y)
             }
 
             if (b.y + BALL_RADIUS >= PLAY_BOTTOM - 24f) {
-                surviving.add(b)
+                scratchSurvivingBalls.add(b)
             } else {
                 remainingBalls--
             }
         }
 
         balls.clear()
-        balls.addAll(surviving)
-        balls.addAll(extra)
+        for (i in 0 until scratchSurvivingBalls.size) {
+            balls.add(scratchSurvivingBalls[i])
+        }
+        for (i in 0 until scratchExtraBalls.size) {
+            balls.add(scratchExtraBalls[i])
+        }
+        scratchSurvivingBalls.clear()
+        scratchExtraBalls.clear()
 
         if (balls.isEmpty()) {
             lives--
@@ -890,7 +953,7 @@ class NeonBreakerEngine(
         damage: Int,
         impactSpeed: Float,
         extraBalls: MutableList<BallEntity>,
-        liveBallCount: () -> Int,
+        baseBallCount: Int,
     ) {
         val explosionQueue = ArrayDeque<PendingExplosion>()
         applyBrickDamage(
@@ -898,7 +961,7 @@ class NeonBreakerEngine(
             damage = damage,
             impactSpeed = impactSpeed,
             extraBalls = extraBalls,
-            liveBallCount = liveBallCount,
+            baseBallCount = baseBallCount,
             explosionQueue = explosionQueue,
             chainDepth = 0,
         )
@@ -918,7 +981,7 @@ class NeonBreakerEngine(
                         damage = 1,
                         impactSpeed = impactSpeed,
                         extraBalls = extraBalls,
-                        liveBallCount = liveBallCount,
+                        baseBallCount = baseBallCount,
                         explosionQueue = explosionQueue,
                         chainDepth = exp.chainDepth,
                     )
@@ -932,7 +995,7 @@ class NeonBreakerEngine(
         damage: Int,
         impactSpeed: Float,
         extraBalls: MutableList<BallEntity>,
-        liveBallCount: () -> Int,
+        baseBallCount: Int,
         explosionQueue: ArrayDeque<PendingExplosion>,
         chainDepth: Int,
     ) {
@@ -976,7 +1039,7 @@ class NeonBreakerEngine(
                         shakeIntensity = max(shakeIntensity, 8f)
                     }
                     popups.add(PopupEntity(centerX, centerY, "MULTI-BALL!", NeonBreakerPalette.ACCENT_GOLD))
-                    val slotsAvailable = (MAX_ACTIVE_BALLS - liveBallCount()).coerceAtLeast(0)
+                    val slotsAvailable = (MAX_ACTIVE_BALLS - (baseBallCount + extraBalls.size)).coerceAtLeast(0)
                     val toSpawn = min(2, slotsAvailable)
                     val dirs = floatArrayOf(-1f, 1f)
                     for (k in 0 until toSpawn) {
@@ -1161,7 +1224,8 @@ class NeonBreakerEngine(
     }
 
     private fun updateEffects(dt: Float) {
-        for (br in bricks) {
+        for (i in 0 until bricks.size) {
+            val br = bricks[i]
             if (br.hitFlash > 0f) br.hitFlash = max(0f, br.hitFlash - dt * 5f)
         }
         for (i in particles.lastIndex downTo 0) {
@@ -1217,9 +1281,20 @@ class NeonBreakerEngine(
         if (score > highScore) highScore = score
     }
 
-    private fun circleRectHit(cx: Float, cy: Float, r: Float, rect: RectF): Boolean {
-        val nx = cx.coerceIn(rect.x, rect.right)
-        val ny = cy.coerceIn(rect.y, rect.top)
+    private fun circleRectHit(cx: Float, cy: Float, r: Float, rect: RectF): Boolean =
+        circleRectHit(cx, cy, r, rect.x, rect.y, rect.right, rect.top)
+
+    private fun circleRectHit(
+        cx: Float,
+        cy: Float,
+        r: Float,
+        left: Float,
+        bottom: Float,
+        right: Float,
+        top: Float,
+    ): Boolean {
+        val nx = cx.coerceIn(left, right)
+        val ny = cy.coerceIn(bottom, top)
         val dx = cx - nx
         val dy = cy - ny
         return dx * dx + dy * dy <= r * r

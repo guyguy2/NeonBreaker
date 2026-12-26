@@ -1638,6 +1638,93 @@ class NeonBreakerEngineTest {
         assertTrue(engine.lasers.isEmpty())
     }
 
+    @Test
+    fun armoredBrickDoesNotDoubleHitOnVariableFrameTimesteps() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        val armored = engine.bricks.first { it.type == BrickType.ARMORED }
+        engine.bricks.retainAll { it == armored }
+        val ball = engine.balls.first()
+        ball.x = armored.rect.centerX
+        ball.y = armored.rect.y - NeonBreakerEngine.BALL_RADIUS - 1f
+        ball.vx = 0f
+        ball.vy = 600f
+
+        // Long frame penetrates deeply into the brick; short follow-up frame must not double-hit.
+        engine.step(0.024f)
+        assertTrue("Armored brick must survive first hit", engine.bricks.contains(armored))
+        assertEquals(1, armored.hp)
+        assertTrue("Ball must rebound downward after bottom hit", ball.vy < 0f)
+        assertTrue(
+            "Ball must be pushed strictly below brick bottom edge",
+            ball.y + NeonBreakerEngine.BALL_RADIUS < armored.rect.y,
+        )
+
+        engine.step(0.008f)
+        assertTrue("Armored brick must still survive after short follow-up frame", engine.bricks.contains(armored))
+        assertEquals("Armored brick must not be double-hit in one bounce", 1, armored.hp)
+        assertTrue("Ball must keep moving downward after bounce", ball.vy < 0f)
+    }
+
+    @Test
+    fun deepSideImpactOnArmoredBrickBouncesHorizontallyAndPushesOut() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+
+        val armored = engine.bricks.first { it.type == BrickType.ARMORED }
+        engine.bricks.retainAll { it == armored }
+        val ball = engine.balls.first()
+        // Place ball center already inside the left half of the armored brick (deep side penetration).
+        ball.x = armored.rect.x + 4f
+        ball.y = armored.rect.centerY
+        ball.vx = 480f
+        ball.vy = 40f
+
+        engine.step(0.004f)
+        assertTrue("Armored brick must survive side hit", engine.bricks.contains(armored))
+        assertEquals(1, armored.hp)
+        assertTrue("Deep side hit must flip vx horizontally", ball.vx < 0f)
+        assertTrue(
+            "Ball must be pushed strictly outside the left edge of the brick",
+            ball.x + NeonBreakerEngine.BALL_RADIUS < armored.rect.x,
+        )
+    }
+
+    @Test
+    fun ballTrailReusesNodesWithoutAllocatingAndSetReducedMotionIsIdempotent() {
+        val engine = NeonBreakerEngine(Random(42))
+        engine.startPlay()
+        val keeper = engine.bricks.first()
+        engine.bricks.retainAll { it == keeper }
+        val ball = engine.balls.first()
+        ball.x = 270f
+        ball.y = 350f
+        ball.vx = 180f
+        ball.vy = 200f
+
+        // Fill trail to capacity (10)
+        repeat(10) { engine.step(0.016f) }
+        assertEquals(10, ball.trail.size)
+        val firstNodeBefore = ball.trail.first()
+
+        // Next step must recycle the evicted oldest Vec2 instance
+        engine.step(0.016f)
+        assertEquals(10, ball.trail.size)
+        assertTrue(
+            "Ball trail must recycle Vec2 nodes instead of allocating per frame",
+            ball.trail.last() === firstNodeBefore,
+        )
+
+        // Calling setReducedMotion(true) clears trails; repeating it is idempotent
+        engine.setReducedMotion(true)
+        assertTrue(ball.trail.isEmpty())
+        engine.setReducedMotion(true)
+        assertTrue(ball.trail.isEmpty())
+        engine.step(0.016f)
+        assertTrue(ball.trail.isEmpty())
+    }
+
     private fun keepBallSafelyAloft(engine: NeonBreakerEngine, x: Float = 270f, y: Float = 260f) {
         val b = engine.balls.firstOrNull() ?: return
         b.x = x

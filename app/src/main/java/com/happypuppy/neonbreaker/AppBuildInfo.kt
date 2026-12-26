@@ -37,3 +37,22 @@ data class AppBuildInfo(
         ): String = "Play $appName - offline neon brick breaker: ${playStoreWebUrl(packageName)}"
     }
 }
+
+/**
+ * Thread-safe cache for system reduced-motion state so the GL render thread never performs
+ * synchronous Settings.Global IPC per frame. Refresh on Activity create/resume/focus gain.
+ */
+class ReducedMotionCache(
+    private val reader: () -> Boolean,
+) {
+    @Volatile
+    private var cached: Boolean = false
+
+    fun refresh(): Boolean {
+        val fresh = reader()
+        cached = fresh
+        return fresh
+    }
+
+    fun get(): Boolean = cached
+}

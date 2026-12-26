@@ -34,6 +34,14 @@ class ReleaseConfigTest {
             "Manifest must declare VIBRATE permission for haptics",
             manifest.contains("""android.permission.VIBRATE"""),
         )
+        assertTrue(
+            "Manifest must declare android:appCategory=\"game\" for Android 16 large-screen orientation lock",
+            manifest.contains("""android:appCategory="game""""),
+        )
+        assertTrue(
+            "Manifest must declare smallestScreenSize in android:configChanges",
+            manifest.contains("smallestScreenSize"),
+        )
         assertFalse(
             "Offline game must not request INTERNET permission",
             manifest.contains("android.permission.INTERNET"),
