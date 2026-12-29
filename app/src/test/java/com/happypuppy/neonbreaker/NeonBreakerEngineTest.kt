@@ -729,12 +729,18 @@ class NeonBreakerEngineTest {
         assertEquals(100 + 500, engine.score)
         assertEquals("WAVE 2", engine.waveBannerText)
         assertEquals(1.4f, engine.waveBannerTimer, 0.0001f)
-        assertEquals(35, engine.bricks.size)
+        assertEquals(30, engine.bricks.size)
 
-        // Wave 2 has 11 armored bricks: all 7 in row 0 + 4 in even columns of row 1
-        val armoredIndices = engine.bricks.indices.filter { engine.bricks[it].hp == 2 && engine.bricks[it].maxHp == 2 }
-        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 13), armoredIndices)
-        assertEquals(24, engine.bricks.count { it.hp == 1 && it.maxHp == 1 })
+        // Wave 2 (Twin Towers) has 8 armored bricks: 6 across row 0 (col 3 open) + 2 outer edges of row 1
+        val armoredCoords = engine.bricks
+            .filter { it.hp == 2 && it.maxHp == 2 }
+            .map { it.gridRow to it.gridCol }
+        assertEquals(
+            listOf(0 to 0, 0 to 1, 0 to 2, 0 to 4, 0 to 5, 0 to 6, 1 to 0, 1 to 6),
+            armoredCoords,
+        )
+        assertTrue("Wave 2 must leave center column 3 open", engine.bricks.none { it.gridCol == 3 })
+        assertEquals(22, engine.bricks.count { it.hp == 1 && it.maxHp == 1 })
         assertEquals(1, engine.balls.size)
         val wave2Ball = engine.balls.first()
         assertFalse(wave2Ball.docked)
@@ -752,8 +758,8 @@ class NeonBreakerEngineTest {
         assertEquals(scoreBeforeWave3 + expectedBrickPts + 500, engine.score)
         assertEquals("WAVE 3", engine.waveBannerText)
         assertEquals(1.4f, engine.waveBannerTimer, 0.0001f)
-        assertEquals(35, engine.bricks.size)
-        assertEquals(11, engine.bricks.count { it.hp == 2 && it.maxHp == 2 })
+        assertEquals(29, engine.bricks.size)
+        assertEquals(7, engine.bricks.count { it.hp == 2 && it.maxHp == 2 })
         assertEquals(NeonBreakerEngine.BASE_BALL_SPEED + 70f, ballSpeed(engine.balls.first()), 0.05f)
     }
 
@@ -1184,6 +1190,106 @@ class NeonBreakerEngineTest {
         engine.loadWaveForPreview(4)
         assertTrue(engine.bricks.none { it.type == BrickType.EXTRA_LIFE })
         assertTrue(engine.bricks.any { it.type == BrickType.PIERCE })
+    }
+
+    @Test
+    fun firstTenWavesHaveDistinctSilhouettesFitPlayfieldAndAreCompletable() {
+        val engine = NeonBreakerEngine(Random(42))
+        val occupancySets = mutableListOf<Set<Pair<Int, Int>>>()
+        val typedLayouts = mutableListOf<Set<Triple<Int, Int, BrickType>>>()
+
+        for (wave in 1..NeonBreakerEngine.UNIQUE_WAVE_COUNT) {
+            engine.loadWaveForPreview(wave)
+            assertEquals("WAVE $wave", engine.waveBannerText)
+            assertTrue("Wave $wave must spawn bricks", engine.bricks.isNotEmpty())
+
+            val occupancy = engine.bricks.map { it.gridRow to it.gridCol }.toSet()
+            val typedLayout = engine.bricks.map { Triple(it.gridRow, it.gridCol, it.type) }.toSet()
+            assertEquals("Wave $wave must not place two bricks in the same cell", engine.bricks.size, occupancy.size)
+
+            occupancySets.add(occupancy)
+            typedLayouts.add(typedLayout)
+
+            for (i in engine.bricks.indices) {
+                val a = engine.bricks[i]
+                assertTrue("Wave $wave brick $i left bound violated: ${a.rect}", a.rect.x >= NeonBreakerEngine.PLAY_LEFT)
+                assertTrue("Wave $wave brick $i right bound violated: ${a.rect}", a.rect.right <= NeonBreakerEngine.PLAY_RIGHT)
+                assertTrue("Wave $wave brick $i top bound violated: ${a.rect}", a.rect.top <= NeonBreakerEngine.PLAY_TOP)
+                assertTrue(
+                    "Wave $wave brick $i sits too close to paddle: ${a.rect}",
+                    a.rect.y >= NeonBreakerEngine.PADDLE_Y + NeonBreakerEngine.PADDLE_H + NeonBreakerEngine.BALL_RADIUS * 4f,
+                )
+                assertTrue("Wave $wave brick $i width must exceed ball diameter", a.rect.w > NeonBreakerEngine.BALL_RADIUS * 2f)
+                assertTrue("Wave $wave brick $i height must be positive", a.rect.h > 0f)
+                assertTrue("Wave $wave brick $i HP must be destructible (1..2)", a.hp in 1..2 && a.hp == a.maxHp)
+                assertTrue("Wave $wave brick $i row out of range", a.gridRow in 0 until NeonBreakerEngine.MAX_BRICK_ROWS)
+                assertTrue("Wave $wave brick $i col out of range", a.gridCol in 0 until NeonBreakerEngine.BRICK_COLS)
+
+                for (j in i + 1 until engine.bricks.size) {
+                    val b = engine.bricks[j]
+                    val overlaps = a.rect.x < b.rect.right &&
+                        a.rect.right > b.rect.x &&
+                        a.rect.y < b.rect.top &&
+                        a.rect.top > b.rect.y
+                    assertFalse("Wave $wave bricks $i and $j overlap", overlaps)
+                }
+            }
+        }
+
+        // Level 1 and Level 2 must differ explicitly
+        assertFalse("Wave 1 and Wave 2 occupancy must differ", occupancySets[0] == occupancySets[1])
+        assertFalse("Wave 1 and Wave 2 typed layouts must differ", typedLayouts[0] == typedLayouts[1])
+
+        // All 10 waves must have distinct brick occupancy silhouettes and typed layouts
+        assertEquals(
+            "Expected ${NeonBreakerEngine.UNIQUE_WAVE_COUNT} distinct brick silhouettes across Waves 1..10",
+            NeonBreakerEngine.UNIQUE_WAVE_COUNT,
+            occupancySets.toSet().size,
+        )
+        assertEquals(
+            "Expected ${NeonBreakerEngine.UNIQUE_WAVE_COUNT} distinct typed layouts across Waves 1..10",
+            NeonBreakerEngine.UNIQUE_WAVE_COUNT,
+            typedLayouts.toSet().size,
+        )
+
+        // Every wave 1..10 is completable via normal play progression and advances cleanly
+        engine.resetGame(startImmediately = true)
+        for (expectedWave in 1..NeonBreakerEngine.UNIQUE_WAVE_COUNT) {
+            assertEquals(expectedWave, engine.wave)
+            assertTrue("Wave $expectedWave should have active bricks", engine.bricks.isNotEmpty())
+            val finalBrick = engine.bricks.last()
+            engine.bricks.retainAll { it == finalBrick }
+            hitBrickFromBelow(engine, finalBrick)
+            if (finalBrick.hp > 0) {
+                hitBrickFromBelow(engine, finalBrick)
+            }
+            assertEquals(expectedWave + 1, engine.wave)
+            assertTrue("Wave ${expectedWave + 1} should spawn after clearing Wave $expectedWave", engine.bricks.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun wavesAfterTenCycleSilhouettesAndPreserveExtraLifeCadence() {
+        val engine = NeonBreakerEngine(Random(42))
+        val baseOccupancies = (1..NeonBreakerEngine.UNIQUE_WAVE_COUNT).map { wave ->
+            engine.loadWaveForPreview(wave)
+            engine.bricks.map { it.gridRow to it.gridCol }.toSet()
+        }
+
+        for (wave in 1..(NeonBreakerEngine.UNIQUE_WAVE_COUNT * 2)) {
+            engine.loadWaveForPreview(wave)
+            val expectedOccupancy = baseOccupancies[(wave - 1) % NeonBreakerEngine.UNIQUE_WAVE_COUNT]
+            val actualOccupancy = engine.bricks.map { it.gridRow to it.gridCol }.toSet()
+            assertEquals("Wave $wave should cycle layout ${((wave - 1) % NeonBreakerEngine.UNIQUE_WAVE_COUNT) + 1}", expectedOccupancy, actualOccupancy)
+
+            val shouldHaveExtraLife = wave >= 3 && wave % 3 == 0
+            val extraLifeCount = engine.bricks.count { it.type == BrickType.EXTRA_LIFE }
+            if (shouldHaveExtraLife) {
+                assertEquals("Wave $wave should contain exactly 1 EXTRA_LIFE brick", 1, extraLifeCount)
+            } else {
+                assertEquals("Wave $wave must not contain EXTRA_LIFE bricks", 0, extraLifeCount)
+            }
+        }
     }
 
     @Test

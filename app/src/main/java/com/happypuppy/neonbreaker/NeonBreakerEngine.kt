@@ -200,8 +200,121 @@ class NeonBreakerEngine(
 
         const val BRICK_COLS = 7
         const val BRICK_ROWS = 5
+        const val MAX_BRICK_ROWS = 7
+        const val UNIQUE_WAVE_COUNT = 10
         const val BRICK_GAP = 8f
         const val BRICK_H = 30f
+
+        /**
+         * Declarative 7-column wave formations for Waves 1..10.
+         * Waves beyond [UNIQUE_WAVE_COUNT] cycle through these formations while preserving
+         * speed scaling and the every-3rd-wave Extra Life cadence.
+         */
+        private val WAVE_LAYOUTS: List<List<String>> = listOf(
+            // Wave 1: Classic Wall (7x5, 35 bricks)
+            listOf(
+                "AAAAAAA",
+                ".......",
+                ".M.E.M.",
+                "...W...",
+                ".......",
+            ),
+            // Wave 2: Twin Towers (7x5, 30 bricks, open center corridor)
+            listOf(
+                "AAA AAA",
+                "A.. ..A",
+                "..M M..",
+                ".E. .L.",
+                ".W. .S.",
+            ),
+            // Wave 3: Citadel Gate (7x5, 29 bricks, crenellated top and tapered base)
+            listOf(
+                "A AAA A",
+                ".LA.AP.",
+                "M..E..M",
+                "X..E...",
+                " W . S ",
+            ),
+            // Wave 4: Diamond Core (7x7, 25 bricks)
+            listOf(
+                "   A   ",
+                "  A.A  ",
+                " A.M.A ",
+                ".L.E.P.",
+                " ..E.. ",
+                "  W.S  ",
+                "   M   ",
+            ),
+            // Wave 5: Pyramid (7x5, 23 bricks)
+            listOf(
+                "   A   ",
+                "  AEA  ",
+                " .L.P. ",
+                "M..E..M",
+                "A.W.S.A",
+            ),
+            // Wave 6: Checkerboard Matrix (7x6, 21 bricks)
+            listOf(
+                "A A A A",
+                " . E . ",
+                "M L P M",
+                " W X S ",
+                ". A A .",
+                " . E . ",
+            ),
+            // Wave 7: Hourglass (7x7, 31 bricks)
+            listOf(
+                "AAAAAAA",
+                " .L.P. ",
+                "  MEM  ",
+                "   A   ",
+                "  .E.  ",
+                " .W.S. ",
+                "A.....A",
+            ),
+            // Wave 8: Neon Vault (7x6, 27 bricks, hollow armored chamber)
+            listOf(
+                "AAAAAAA",
+                "A     A",
+                "M .E. M",
+                "A L P A",
+                "W     S",
+                "A..E..A",
+            ),
+            // Wave 9: Arcade Invader (7x6, 26 bricks)
+            listOf(
+                " A   A ",
+                "  A A  ",
+                " AAAAA ",
+                ".M E M.",
+                "L..X..P",
+                ". W.S .",
+            ),
+            // Wave 10: Citadel Finale (7x7, 37 bricks)
+            listOf(
+                "AAAAAAA",
+                "A.A.A.A",
+                "ME.E.EM",
+                " AL.PA ",
+                "A..A..A",
+                " W . S ",
+                "   M   ",
+            ),
+        )
+
+        private fun brickTypeForSymbol(symbol: Char): BrickType? = when (symbol) {
+            ' ' -> null
+            '.' -> BrickType.NORMAL
+            'A' -> BrickType.ARMORED
+            'M' -> BrickType.MULTIBALL
+            'E' -> BrickType.EXPLOSIVE
+            'W' -> BrickType.EXPAND
+            'L' -> BrickType.LASER
+            'P' -> BrickType.PIERCE
+            'S' -> BrickType.SHIELD
+            'X' -> BrickType.EXTRA_LIFE
+            else -> error("Unknown wave layout symbol: '$symbol'")
+        }
 
         const val EXPAND_DURATION = 12f
         const val LASER_DURATION = 9f
@@ -482,8 +595,10 @@ class NeonBreakerEngine(
 
     private fun spawnWave(waveNum: Int) {
         bricks.clear()
+        val effectiveWave = max(1, waveNum)
+        val layoutIndex = (effectiveWave - 1) % UNIQUE_WAVE_COUNT
+        val pattern = WAVE_LAYOUTS[layoutIndex]
         val cols = BRICK_COLS
-        val rows = BRICK_ROWS
         val gap = BRICK_GAP
         val marginX = PLAY_LEFT + 12f
         val usableW = (PLAY_RIGHT - PLAY_LEFT) - 24f
@@ -491,15 +606,25 @@ class NeonBreakerEngine(
         val brickH = BRICK_H
         val topRowY = PLAY_TOP - 26f - brickH
 
-        val specials = specialBrickLayoutForWave(waveNum)
+        val isExtraLifeWave = effectiveWave >= 3 && effectiveWave % 3 == 0
+        val extraLifeOverrideCell = if (effectiveWave > UNIQUE_WAVE_COUNT && isExtraLifeWave) {
+            findExtraLifeFallbackCell(pattern)
+        } else {
+            -1
+        }
 
-        for (r in 0 until rows) {
+        for (r in pattern.indices) {
+            val rowStr = pattern[r]
+            require(rowStr.length == cols) {
+                "Wave layout ${layoutIndex + 1} row $r has length ${rowStr.length}, expected $cols"
+            }
             for (c in 0 until cols) {
-                val isArmor = r == 0 || (waveNum >= 2 && r == 1 && c % 2 == 0)
-                val type = if (isArmor) {
-                    BrickType.ARMORED
-                } else {
-                    specials[r * cols + c] ?: BrickType.NORMAL
+                val rawType = brickTypeForSymbol(rowStr[c]) ?: continue
+                val cellIndex = r * cols + c
+                val type = when {
+                    rawType == BrickType.EXTRA_LIFE && !isExtraLifeWave -> BrickType.NORMAL
+                    cellIndex == extraLifeOverrideCell && rawType == BrickType.NORMAL -> BrickType.EXTRA_LIFE
+                    else -> rawType
                 }
                 val hp = if (type == BrickType.ARMORED) 2 else 1
                 val color = brickColorForType(type, r)
@@ -521,80 +646,23 @@ class NeonBreakerEngine(
                 )
             }
         }
-        waveBannerText = "WAVE $waveNum"
+        waveBannerText = "WAVE $effectiveWave"
         waveBannerTimer = 1.4f
     }
 
-    /**
-     * Progressive special brick placements across waves.
-     * - Wave 1: Multiball, Wide (Expand), Explosive (keeps bottom-right row 4 cells NORMAL)
-     * - Wave 2: introduces Laser & Shield with shifted placement
-     * - Wave 3: introduces Pierce & rare Extra Life (every 3rd wave from Wave 3)
-     * - Wave 4+: cycles varied tactical formations
-     */
-    private fun specialBrickLayoutForWave(waveNum: Int): Map<Int, BrickType> {
-        fun key(r: Int, c: Int): Int = r * BRICK_COLS + c
-        return when {
-            waveNum <= 1 -> mapOf(
-                key(2, 1) to BrickType.MULTIBALL,
-                key(2, 5) to BrickType.MULTIBALL,
-                key(2, 3) to BrickType.EXPLOSIVE,
-                key(3, 3) to BrickType.EXPAND,
-            )
-            waveNum == 2 -> mapOf(
-                key(2, 2) to BrickType.MULTIBALL,
-                key(2, 4) to BrickType.MULTIBALL,
-                key(1, 3) to BrickType.EXPLOSIVE,
-                key(3, 1) to BrickType.EXPLOSIVE,
-                key(4, 2) to BrickType.EXPAND,
-                key(3, 5) to BrickType.LASER,
-                key(4, 4) to BrickType.SHIELD,
-            )
-            waveNum == 3 -> mapOf(
-                key(2, 0) to BrickType.MULTIBALL,
-                key(2, 6) to BrickType.MULTIBALL,
-                key(2, 3) to BrickType.EXPLOSIVE,
-                key(3, 3) to BrickType.EXPLOSIVE,
-                key(1, 1) to BrickType.LASER,
-                key(1, 5) to BrickType.PIERCE,
-                key(4, 1) to BrickType.EXPAND,
-                key(4, 5) to BrickType.SHIELD,
-                key(3, 0) to BrickType.EXTRA_LIFE,
-            )
-            waveNum % 3 == 1 -> mapOf(
-                key(2, 1) to BrickType.MULTIBALL,
-                key(2, 5) to BrickType.MULTIBALL,
-                key(1, 3) to BrickType.EXPLOSIVE,
-                key(3, 2) to BrickType.EXPLOSIVE,
-                key(3, 4) to BrickType.EXPLOSIVE,
-                key(3, 0) to BrickType.LASER,
-                key(3, 6) to BrickType.PIERCE,
-                key(4, 3) to BrickType.EXPAND,
-                key(2, 3) to BrickType.SHIELD,
-            )
-            waveNum % 3 == 2 -> mapOf(
-                key(3, 1) to BrickType.MULTIBALL,
-                key(3, 5) to BrickType.MULTIBALL,
-                key(2, 2) to BrickType.EXPLOSIVE,
-                key(2, 4) to BrickType.EXPLOSIVE,
-                key(1, 5) to BrickType.LASER,
-                key(1, 1) to BrickType.PIERCE,
-                key(4, 2) to BrickType.EXPAND,
-                key(4, 4) to BrickType.SHIELD,
-            )
-            else -> mapOf(
-                key(2, 0) to BrickType.MULTIBALL,
-                key(2, 6) to BrickType.MULTIBALL,
-                key(2, 3) to BrickType.EXPLOSIVE,
-                key(3, 2) to BrickType.EXPLOSIVE,
-                key(3, 4) to BrickType.EXPLOSIVE,
-                key(1, 1) to BrickType.LASER,
-                key(1, 5) to BrickType.PIERCE,
-                key(4, 1) to BrickType.EXPAND,
-                key(4, 5) to BrickType.SHIELD,
-                key(3, 3) to BrickType.EXTRA_LIFE,
-            )
+    private fun findExtraLifeFallbackCell(pattern: List<String>): Int {
+        var lastNormal = -1
+        for (r in pattern.indices) {
+            val rowStr = pattern[r]
+            for (c in rowStr.indices) {
+                when (brickTypeForSymbol(rowStr[c])) {
+                    BrickType.EXTRA_LIFE -> return -1
+                    BrickType.NORMAL -> lastNormal = r * BRICK_COLS + c
+                    else -> Unit
+                }
+            }
         }
+        return lastNormal
     }
 
     private fun spawnDockedBall() {
