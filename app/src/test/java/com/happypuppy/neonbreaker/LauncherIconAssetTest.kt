@@ -23,32 +23,28 @@ class LauncherIconAssetTest {
     private val resDir: File get() = File(appDir, "src/main/res")
 
     @Test
-    fun storeIcon512AndPlaystoreCopyAreOpaqueRgbPngUnderOneMegabyte() {
+    fun storeIcon512IsOpaqueRgbPngUnderOneMegabyteAndNoStalePlaystoreCopy() {
         val iconFile = File(repoRoot, "docs/store-assets/icon_512.png")
         assertTrue("docs/store-assets/icon_512.png must exist", iconFile.exists())
         assertTrue("icon_512.png exceeds 1 MB limit (${iconFile.length()} bytes)", iconFile.length() <= 1_048_576L)
         assertOpaqueRgbPng(iconFile, expectedWidth = 512, expectedHeight = 512)
 
         val playstoreFile = File(appDir, "src/main/ic_launcher-playstore.png")
-        assertTrue("app/src/main/ic_launcher-playstore.png must exist", playstoreFile.exists())
-        assertOpaqueRgbPng(playstoreFile, expectedWidth = 512, expectedHeight = 512)
-        assertTrue(
-            "ic_launcher-playstore.png must match docs/store-assets/icon_512.png",
-            iconFile.readBytes().contentEquals(playstoreFile.readBytes()),
-        )
+        assertFalse("Stale app/src/main/ic_launcher-playstore.png should be removed", playstoreFile.exists())
     }
 
     @Test
     fun adaptiveLauncherIconsWireAllThreeLayersCleanly() {
         for (fileName in listOf("ic_launcher.xml", "ic_launcher_round.xml")) {
-            val xmlFile = File(resDir, "mipmap-anydpi/$fileName")
-            assertTrue("Expected mipmap-anydpi/$fileName", xmlFile.exists())
+            val xmlFile = File(resDir, "mipmap-anydpi-v26/$fileName")
+            assertTrue("Expected mipmap-anydpi-v26/$fileName", xmlFile.exists())
             val xml = xmlFile.readText()
             assertTrue("$fileName must reference @drawable/ic_launcher_background", xml.contains("@drawable/ic_launcher_background"))
             assertTrue("$fileName must reference @mipmap/ic_launcher_foreground", xml.contains("@mipmap/ic_launcher_foreground"))
             assertTrue("$fileName must reference @drawable/ic_launcher_monochrome", xml.contains("@drawable/ic_launcher_monochrome"))
         }
 
+        assertFalse("Unqualified mipmap-anydpi/ic_launcher.xml should be removed", File(resDir, "mipmap-anydpi/ic_launcher.xml").exists())
         for (bucket in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
             val fgFile = File(resDir, "mipmap-$bucket/ic_launcher_foreground.webp")
             assertTrue("Missing $bucket foreground mipmap: ${fgFile.path}", fgFile.exists())
@@ -58,7 +54,6 @@ class LauncherIconAssetTest {
             "Shadowed flat drawable/ic_launcher_foreground.xml should be removed",
             File(resDir, "drawable/ic_launcher_foreground.xml").exists(),
         )
-
     }
 
     @Test

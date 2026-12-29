@@ -9,19 +9,19 @@
         <aapt:attr name="android:fillColor">
             <gradient
                 android:centerX="54"
-                android:centerY="50"
-                android:gradientRadius="68"
+                android:centerY="52"
+                android:gradientRadius="76"
                 android:type="radial">
-                <item android:color="#FF111D38" android:offset="0.0" />
-                <item android:color="#FF0B1226" android:offset="0.58" />
-                <item android:color="#FF060A16" android:offset="1.0" />
+                <item android:color="#FF1E2F5C" android:offset="0.0" />
+                <item android:color="#FF132042" android:offset="0.56" />
+                <item android:color="#FF0B1020" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#22345A"
-        android:strokeAlpha="0.34"
+        android:strokeColor="#2C4278"
+        android:strokeAlpha="0.38"
         android:strokeWidth="0.7"
         android:pathData="M18,0 V108 M30,0 V108 M42,0 V108 M54,0 V108 M66,0 V108 M78,0 V108 M90,0 V108 M0,18 H108 M0,30 H108 M0,42 H108 M0,54 H108 M0,66 H108 M0,78 H108 M0,90 H108" />
 </vector>
