@@ -1,4 +1,4 @@
-Neon Breaker v1.1.0:
-- Added special bonus bricks and falling power-up capsules: Wide Paddle, Laser Cannons, Explosive chain blasts, Piercing Ball, Bottom Shield, and Extra Life
-- Added active power-up HUD indicators and visual effects
-- Added 5 new arcade sound effects for power-ups, lasers, blasts, shields, and extra lives
+Neon Breaker 1.2.0:
+- Added 10 distinct wave layouts: Classic Wall, Twin Towers, Citadel Gate, Diamond Core, Pyramid, Checkerboard Matrix, Hourglass, Neon Vault, Arcade Invader, and Citadel Finale
+- Waves beyond 10 cycle through all formations with escalating speed and extra-life cadence
+- Refined adaptive and monochrome launcher icons for sharper home-screen contrast

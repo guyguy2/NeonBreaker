@@ -28,10 +28,10 @@ android {
         targetSdk = 36
         versionCode = (project.findProperty("versionCode") as String?)?.toInt()
             ?: System.getenv("VERSION_CODE")?.toInt()
-            ?: 2
+            ?: 8
         versionName = (project.findProperty("versionName") as String?)
             ?: System.getenv("VERSION_NAME")
-            ?: "1.1.0"
+            ?: "1.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
