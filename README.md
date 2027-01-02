@@ -17,7 +17,7 @@
 ## Features
 
 - Drag-to-move paddle with a docked-ball launch.
-- Waves of a 7x5 brick grid; armored bricks take two hits and golden bricks spawn extra balls.
+- 10 distinct 7-column wave formations (7x5 to 7x7 grids, cycling past Wave 10 with faster ball speed); armored bricks take two hits and golden bricks spawn extra balls.
 - Combo multiplier (up to x6) that resets when you miss; 3 lives per run.
 - Starfield, particles, rings, score popups, screen shake, and wave banners at 60 FPS.
 - Arcade synthwave audio (9 normalized SFX + seamless looping background track) and light haptics on brick break and life lost, gated by Settings toggles and paused on pause / app background.

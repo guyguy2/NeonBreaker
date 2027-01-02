@@ -12,7 +12,7 @@ Repo-specific contract for **Neon Breaker**. Workspace rules in [../AGENTS.md](.
 - `NeonBreakerGdxGame.kt` owns rendering and input only; keep `render()` allocation-free and dispose all GPU/audio resources in `dispose()`.
 - Re-enable `GL_BLEND` after `SpriteBatch.end()` before blended `ShapeRenderer` draws.
 - **System bars & `useImmersiveMode` decision:** Keep `useImmersiveMode = true` paired with `WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`, `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` (API 30+) / `SHORT_EDGES` (API 28-29), live `WindowInsets` (`displayCutout` + `mandatorySystemGestures` + `navigationBars`) to keep HUD/buttons/paddle inside the safe area while the starfield and modal scrims render edge-to-edge, and <=200dp edge `systemGestureExclusionRects` during active `PLAYING` for uninterrupted edge paddle drags.
-- Gameplay: 7x5 brick grid per wave, armored 2-HP bricks (rivets + twin pips / zigzag crack when damaged), golden multiball bricks (chamfered notches + flanking ball dots + `+2`), 3 lives, combo multiplier capped at x6 for scoring.
+- Gameplay: 10 distinct 7-column wave formations (7x5: Classic Wall, Twin Towers, Citadel Gate, Pyramid; 7x6: Checkerboard Matrix, Neon Vault, Arcade Invader; 7x7: Diamond Core, Hourglass, Citadel Finale; `BRICK_COLS = 7`, `BRICK_ROWS = 5`, `MAX_BRICK_ROWS = 7`, `UNIQUE_WAVE_COUNT = 10`; cycling past Wave 10 with +35 ball speed/wave and extra-life drops every 3rd wave), armored 2-HP bricks (rivets + twin pips / zigzag crack when damaged), golden multiball bricks (chamfered notches + flanking ball dots + `+2`), 3 lives, combo multiplier capped at x6 for scoring.
 
 ## Build & Verify
 - Run Gradle with `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.

@@ -19,7 +19,7 @@ Neon Breaker
 ### Short description (73 / 80 chars)
 See `short_desc.txt`.
 
-### Full description (2195 / 4,000 chars)
+### Full description (2518 / 4,000 chars)
 See `full_desc.txt`.
 
 ### Release notes for `1.0.0 (1)` (486 / 500 chars)
